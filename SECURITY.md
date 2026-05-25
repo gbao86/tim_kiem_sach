@@ -1,32 +1,40 @@
-# Chính sách Bảo mật (Security Policy)
+# Chính sách Bảo mật
 
-## Phiên bản được hỗ trợ (Supported Versions)
+## Mục đích
+Chính sách này nêu rõ cách chúng tôi bảo vệ dữ liệu người dùng, xử lý báo cáo lỗ hổng và duy trì mức độ an toàn cho ứng dụng `Tìm Kiếm Sách`.
 
-Chúng tôi tích cực cập nhật và bảo mật cho các phiên bản sau:
+## Phạm vi hỗ trợ
+Chúng tôi chỉ hỗ trợ các phiên bản hiện tại của ứng dụng.
 
-| Phiên bản | Được hỗ trợ |
-| :--- | :--- |
-| 0.2.x | ✅ Có |
-| 0.1.x | ❌ Không |
+| Phiên bản | Trạng thái |
+| --- | --- |
+| 0.2.x | Đang hỗ trợ |
+| 0.1.x | Ngưng hỗ trợ |
 
-## Báo cáo lỗ hổng bảo mật (Reporting a Vulnerability)
+## Báo cáo lỗ hổng bảo mật
+Nếu bạn phát hiện lỗ hổng bảo mật, vui lòng gửi thông tin qua email riêng tư để chúng tôi xử lý nhanh và an toàn.
 
-Chúng tôi rất coi trọng tính bảo mật của ứng dụng **Tìm Kiếm Sách**. Nếu bạn phát hiện bất kỳ lỗ hổng bảo mật nào, vui lòng thực hiện các bước sau:
+1. **Không công khai lỗ hổng:**
+   - Vui lòng không chia sẻ chi tiết lỗ hổng trên GitHub Issue công khai, đánh giá cửa hàng, mạng xã hội hoặc bất kỳ kênh mở nào.
+2. **Gửi báo cáo:**
+   - Email tới: `tiktokthu10@gmail.com`
+3. **Nội dung báo cáo nên bao gồm:**
+   - Mô tả chi tiết vấn đề.
+   - Các bước để tái tạo lỗ hổng.
+   - Mức độ ảnh hưởng và tác động dự kiến.
+   - Môi trường thử nghiệm (phiên bản ứng dụng, hệ điều hành, thiết bị).
 
-1.  **Không công khai lỗ hổng:** Vui lòng không báo cáo lỗ hổng qua các kênh công khai (như Issues trên GitHub hoặc đánh giá trên Store) để tránh rủi ro cho người dùng khác.
-2.  **Gửi báo cáo:** Gửi email chi tiết về lỗ hổng tới địa chỉ: `tiktokthu10@gmail.com` 
-3.  **Nội dung báo cáo:** 
-    *   Mô tả chi tiết về lỗi/lỗ hổng.
-    *   Các bước để tái hiện lỗi.
-    *   Tác động tiềm tàng đối với người dùng hoặc hệ thống.
- 
-Chúng tôi sẽ cố gắng phản hồi và xác nhận báo cáo của bạn trong vòng **72 giờ** và đưa ra bản vá sớm nhất có thể.
+Chúng tôi sẽ xác nhận nhận được báo cáo trong vòng **72 giờ** và nỗ lực khắc phục càng sớm càng tốt.
 
-## Cam kết bảo mật dữ liệu
+## Nguyên tắc bảo mật
+Ứng dụng `Tìm Kiếm Sách` cam kết thực hiện các nguyên tắc sau:
 
-Ứng dụng sử dụng **Firebase Authentication** và **Firestore Security Rules** để đảm bảo:
-*   Dữ liệu người dùng được mã hóa và bảo vệ.
-*   Chỉ người dùng có quyền mới có thể truy cập vào dữ liệu cá nhân của mình.
-*   Các quy tắc quản trị viên (Admin) được thiết lập chặt chẽ để ngăn chặn truy cập trái phép.
+- Bảo vệ dữ liệu người dùng bằng các biện pháp phù hợp.
+- Hạn chế quyền truy cập chỉ dành cho người dùng được phép.
+- Áp dụng quy tắc bảo mật cho các tài nguyên Firebase và dữ liệu lưu trữ.
+- Xử lý thông tin nhạy cảm một cách cẩn trọng và tuân thủ các tiêu chuẩn an toàn.
 
-Cảm ơn bạn đã giúp chúng tôi xây dựng một môi trường tìm kiếm sách an toàn hơn!
+## Thông tin thêm
+Nếu bạn cần hỗ trợ bảo mật hoặc có câu hỏi về chính sách này, hãy liên hệ qua email ở mục báo cáo lỗ hổng.
+
+Cảm ơn bạn đã đóng góp vào việc giữ môi trường `Tìm Kiếm Sách` an toàn và đáng tin cậy.
