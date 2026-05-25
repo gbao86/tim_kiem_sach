@@ -17,7 +17,6 @@ class _AdminNotificationScreenState extends State<AdminNotificationScreen> {
   final _bodyController = TextEditingController();
   bool _isLoading = false;
   bool _isAdmin = false;
-  String? _target = 'all'; // 'all' hoặc 'specific' (tùy chọn trong tương lai)
 
   @override
   void initState() {

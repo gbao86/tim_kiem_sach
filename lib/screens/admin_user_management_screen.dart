@@ -370,7 +370,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                               child: Text(
                                 user.displayName?.isNotEmpty == true
                                     ? user.displayName![0].toUpperCase()
-                                    : user.email.isNotEmpty == true
+                                    : user.email.isNotEmpty
                                     ? user.email[0].toUpperCase()
                                     : '?',
                                 style: TextStyle(
@@ -409,7 +409,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
-                                user.role?.toUpperCase() ?? 'USER',
+                                user.role.toUpperCase(),
                                 style: TextStyle(
                                   color: isAdmin ? Colors.green.shade700 : Colors.blue.shade700,
                                   fontWeight: FontWeight.bold,

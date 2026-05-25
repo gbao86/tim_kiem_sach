@@ -15,8 +15,8 @@ class BookCard extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: ListTile(
         contentPadding: const EdgeInsets.all(10),
-        leading: book.thumbnail != null
-            ? Image.network(book.thumbnail!, width: 50, fit: BoxFit.cover)
+        leading: book.thumbnail.isNotEmpty
+            ? Image.network(book.thumbnail, width: 50, fit: BoxFit.cover)
             : const Icon(Icons.book, size: 50),
         title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(book.authors.join(', '), maxLines: 1),

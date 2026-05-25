@@ -1,13 +1,9 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import '../api/google_books_api.dart';
 import '../api/truyenfull_scraper.dart';
-import '../api/open_library_api.dart';
 import '../api/metruyenchu_scraper.dart';
 import '../models/book.dart';
 import '../services/database_service.dart';
-import '../utils/constants.dart';
 import '../widgets/book_card.dart';
 import '../widgets/loading_indicator.dart';
 import 'book_detail_screen.dart';
@@ -25,7 +21,6 @@ class SearchResultsScreen extends StatefulWidget {
 class _SearchResultsScreenState extends State<SearchResultsScreen> {
   final GoogleBooksApi _googleApi = GoogleBooksApi();
   final TruyenFullScraper _truyenFullScraper = TruyenFullScraper();
-  final OpenLibraryApi _openLibraryApi = OpenLibraryApi();
   final MetruyenchuScraper _metruyenchuScraper = MetruyenchuScraper();
   
   final DatabaseService _databaseService = DatabaseService();
@@ -33,11 +28,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
   List<Book> _allBooks = [];
   List<Book> _filteredBooks = [];
-  List<Book> _queue = [];
 
   String? _selectedCategory;
 
-  // DANH SÁCH LỌC NHANH TRÊN MÀN HÌNH KẾT QUẢ
   final List<String> _quickFilterCategories = [
     'Tiên Hiệp', 'Kiếm Hiệp', 'Ngôn Tình', 'Đam Mỹ', 'Xuyên Không', 'Hệ Thống', 
     'Đô Thị', 'Trinh Thám', 'Kinh Dị', 'Lịch Sử', 'Quân Sự', 'Võng Du', 'Mạt Thế'
@@ -45,12 +38,10 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
   int _googleStartIndex = 0;
   int _truyenPage = 1;
-  int _openLibraryPage = 1;
   int _metruyenPage = 1;
 
   bool _googleExhausted = false;
   bool _truyenExhausted = false;
-  bool _openLibraryExhausted = false;
   bool _metruyenExhausted = false;
 
   bool _isInitialLoading = true;
@@ -99,60 +90,57 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
       _errorMessage = null;
       _allBooks = [];
       _filteredBooks = [];
-      _queue = [];
       _googleStartIndex = 0;
       _truyenPage = 1;
-      _openLibraryPage = 1;
       _metruyenPage = 1;
       _googleExhausted = false;
       _truyenExhausted = false;
-      _openLibraryExhausted = false;
       _metruyenExhausted = false;
       _hasMore = true;
     });
 
     try {
       String googleQuery = widget.query;
-      if (widget.categorySearchKey != null) {
+      bool isGenreSearch = widget.categorySearchKey != null;
+      String scraperQuery = widget.query;
+
+      if (isGenreSearch) {
         googleQuery = 'subject:${widget.categorySearchKey}';
       }
 
+      // Tăng maxResults cho Google Books ở lần đầu để đảm bảo nó xuất hiện
       final results = await Future.wait([
-        _googleApi.searchBooks(googleQuery, startIndex: 0, maxResults: 15).catchError((e) => <Book>[]),
-        _truyenFullScraper.searchBooks(widget.query, page: 1).catchError((e) => <Book>[]),
-        _openLibraryApi.searchBooks(googleQuery, limit: 15, page: 1).catchError((e) => <Book>[]),
-        _metruyenchuScraper.searchBooks(widget.query, page: 1).catchError((e) => <Book>[]),
+        _googleApi.searchBooks(googleQuery, startIndex: 0, maxResults: 20).catchError((e) => <Book>[]),
+        _truyenFullScraper.searchBooks(scraperQuery, page: 1, isGenre: isGenreSearch).catchError((e) => <Book>[]),
+        _metruyenchuScraper.searchBooks(scraperQuery, page: 1, isGenre: isGenreSearch).catchError((e) => <Book>[]),
       ]);
 
       final List<Book> googleBooks = results[0];
       final List<Book> truyenBooks = results[1];
-      final List<Book> openLibBooks = results[2];
-      final List<Book> metruyenBooks = results[3];
+      final List<Book> metruyenBooks = results[2];
 
-      final merged = <Book>[...googleBooks, ...truyenBooks, ...openLibBooks, ...metruyenBooks];
+      // Sắp xếp xen kẽ: 1 Sách - 1 Truyện để người dùng thấy đa dạng nguồn ngay lập tức
+      final List<Book> merged = [];
+      int i = 0, j = 0, k = 0;
+      while (i < googleBooks.length || j < truyenBooks.length || k < metruyenBooks.length) {
+        if (i < googleBooks.length) merged.add(googleBooks[i++]);
+        if (j < truyenBooks.length) merged.add(truyenBooks[j++]);
+        if (k < metruyenBooks.length) merged.add(metruyenBooks[k++]);
+      }
       
       _googleStartIndex = googleBooks.length;
       _truyenPage = 2;
-      _openLibraryPage = 2;
       _metruyenPage = 2;
 
-      _googleExhausted = googleBooks.isEmpty || googleBooks.length < 15;
+      _googleExhausted = googleBooks.isEmpty || googleBooks.length < 20;
       _truyenExhausted = truyenBooks.isEmpty;
-      _openLibraryExhausted = openLibBooks.isEmpty;
       _metruyenExhausted = metruyenBooks.isEmpty;
 
-      final int first = Constants.searchInitialBatchSize;
-      if (merged.length > first) {
-        _allBooks = merged.sublist(0, first);
-        _queue = merged.sublist(first);
-      } else {
-        _allBooks = List.from(merged);
-        _queue = [];
-      }
-
+      // Lần đầu tiên hiển thị toàn bộ 40-50 kết quả thay vì batch size nhỏ
+      _allBooks = merged;
       _applyLocalFilter();
 
-      _hasMore = _queue.isNotEmpty || !_googleExhausted || !_truyenExhausted || !_openLibraryExhausted || !_metruyenExhausted;
+      _hasMore = !_googleExhausted || !_truyenExhausted || !_metruyenExhausted;
 
       try {
         await _databaseService.saveSearchHistory(widget.query, _allBooks.length);
@@ -168,69 +156,51 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     }
   }
 
-  Future<void> _fetchNextChunkIntoQueue() async {
-    String googleQuery = widget.query;
-    if (widget.categorySearchKey != null) {
-      googleQuery = 'subject:${widget.categorySearchKey}';
-    }
-
-    if (!_googleExhausted) {
-      final batch = await _googleApi.searchBooks(googleQuery, startIndex: _googleStartIndex, maxResults: 15).catchError((e) => <Book>[]);
-      if (batch.isEmpty) { _googleExhausted = true; await _fetchNextChunkIntoQueue(); return; }
-      _googleStartIndex += batch.length;
-      _queue.addAll(batch);
-      if (batch.length < 15) _googleExhausted = true;
-      return;
-    }
-    
-    if (!_openLibraryExhausted) {
-      final batch = await _openLibraryApi.searchBooks(googleQuery, limit: 15, page: _openLibraryPage).catchError((e) => <Book>[]);
-      _openLibraryPage++;
-      if (batch.isEmpty) { _openLibraryExhausted = true; await _fetchNextChunkIntoQueue(); return; }
-      _queue.addAll(batch);
-      return;
-    }
-
-    if (!_truyenExhausted) {
-      final batch = await _truyenFullScraper.searchBooks(widget.query, page: _truyenPage).catchError((e) => <Book>[]);
-      _truyenPage++;
-      if (batch.isEmpty) { _truyenExhausted = true; await _fetchNextChunkIntoQueue(); return; }
-      _queue.addAll(batch);
-      return;
-    }
-
-    if (!_metruyenExhausted) {
-      final batch = await _metruyenchuScraper.searchBooks(widget.query, page: _metruyenPage).catchError((e) => <Book>[]);
-      _metruyenPage++;
-      if (batch.isEmpty) { _metruyenExhausted = true; return; }
-      _queue.addAll(batch);
-    }
-  }
-
-  Future<void> _appendCount(int n) async {
-    int need = n;
-    while (need > 0) {
-      if (_queue.isNotEmpty) {
-        final take = min(need, _queue.length);
-        _allBooks.addAll(_queue.sublist(0, take));
-        _queue.removeRange(0, take);
-        need -= take;
-        continue;
-      }
-      if (_googleExhausted && _truyenExhausted && _openLibraryExhausted && _metruyenExhausted) break;
-      final before = _queue.length;
-      await _fetchNextChunkIntoQueue();
-      if (_queue.length == before && _googleExhausted && _truyenExhausted && _openLibraryExhausted && _metruyenExhausted) break;
-    }
-    _applyLocalFilter();
-  }
-
   Future<void> _loadMore() async {
     if (!_hasMore || _isLoadingMore || _isInitialLoading) return;
     setState(() => _isLoadingMore = true);
+    
     try {
-      await _appendCount(Constants.searchLoadMoreBatchSize);
-      _hasMore = _queue.isNotEmpty || !_googleExhausted || !_truyenExhausted || !_openLibraryExhausted || !_metruyenExhausted;
+      String googleQuery = widget.query;
+      bool isGenreSearch = widget.categorySearchKey != null;
+      if (isGenreSearch) googleQuery = 'subject:${widget.categorySearchKey}';
+      
+      final List<Book> nextBatch = [];
+
+      // Tải song song từ các nguồn chưa cạn kiệt
+      final List<Future<List<Book>>> futures = [];
+      if (!_googleExhausted) futures.add(_googleApi.searchBooks(googleQuery, startIndex: _googleStartIndex, maxResults: 15));
+      if (!_truyenExhausted) futures.add(_truyenFullScraper.searchBooks(widget.query, page: _truyenPage, isGenre: isGenreSearch));
+      if (!_metruyenExhausted) futures.add(_metruyenchuScraper.searchBooks(widget.query, page: _metruyenPage, isGenre: isGenreSearch));
+
+      final results = await Future.wait(futures.map((f) => f.catchError((e) => <Book>[])));
+
+      int resultIdx = 0;
+      if (!_googleExhausted) {
+        final books = results[resultIdx++];
+        nextBatch.addAll(books);
+        _googleStartIndex += books.length;
+        if (books.length < 15) _googleExhausted = true;
+      }
+      if (!_truyenExhausted) {
+        final books = results[resultIdx++];
+        nextBatch.addAll(books);
+        _truyenPage++;
+        if (books.isEmpty) _truyenExhausted = true;
+      }
+      if (!_metruyenExhausted) {
+        final books = results[resultIdx++];
+        nextBatch.addAll(books);
+        _metruyenPage++;
+        if (books.isEmpty) _metruyenExhausted = true;
+      }
+
+      if (nextBatch.isNotEmpty) {
+        _allBooks.addAll(nextBatch);
+        _applyLocalFilter();
+      }
+
+      _hasMore = !_googleExhausted || !_truyenExhausted || !_metruyenExhausted;
     } finally {
       if (mounted) setState(() => _isLoadingMore = false);
     }
@@ -240,7 +210,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Kết quả: "${widget.query}"'),
+        title: Text(widget.categorySearchKey != null ? 'Thể loại: ${widget.query}' : 'Kết quả: "${widget.query}"'),
         elevation: 0,
         bottom: _isInitialLoading ? null : PreferredSize(
           preferredSize: const Size.fromHeight(50),

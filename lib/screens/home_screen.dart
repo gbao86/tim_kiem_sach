@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../utils/constants.dart';
 import '../services/auth_service.dart';
-import '../utils/theme_provider.dart';
 import '../widgets/search_bar.dart';
 import '../models/book.dart';
 import '../api/google_books_api.dart';
@@ -105,12 +103,28 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   void _onSearch(String query, {String? categoryKey}) {
-    if (query.trim().isNotEmpty) {
-      Navigator.push(context, MaterialPageRoute(builder: (context) => SearchResultsScreen(query: query, categorySearchKey: categoryKey)));
+    String trimmedQuery = query.trim();
+    if (trimmedQuery.isNotEmpty) {
+      String? finalCategoryKey = categoryKey;
+      String displayQuery = trimmedQuery;
+
+      if (trimmedQuery.toLowerCase().startsWith('genre:')) {
+        displayQuery = trimmedQuery.substring(6).trim();
+        finalCategoryKey = _categories.firstWhere(
+          (c) => c.name.toLowerCase() == displayQuery.toLowerCase(),
+          orElse: () => CategoryItem(name: displayQuery, searchKey: displayQuery)
+        ).searchKey;
+      }
+
+      Navigator.push(context, MaterialPageRoute(
+        builder: (context) => SearchResultsScreen(
+          query: displayQuery, 
+          categorySearchKey: finalCategoryKey
+        )
+      ));
     }
   }
 
-  // Hàm tạo màu pastel ngẫu nhiên nhưng cố định theo index để giao diện sinh động
   Color _getPastelColor(int index) {
     final colors = [
       Colors.blue.shade50, Colors.pink.shade50, Colors.green.shade50,
@@ -130,6 +144,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   @override
+  void dispose() {
+    _animationController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthService>(context);
     return Scaffold(
@@ -143,7 +164,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               children: [
                 _buildHeader(auth),
                 const SizedBox(height: 24),
-                CustomSearchBar(controller: _searchController, onSearch: (q) => _onSearch(q), hintText: 'Tìm truyện, sách...'),
+                CustomSearchBar(
+                  controller: _searchController, 
+                  onSearch: (q) => _onSearch(q), 
+                  hintText: 'Tìm truyện, sách hoặc genre:Thể loại'
+                ),
                 const SizedBox(height: 32),
                 _buildCategoriesGrid(),
                 const SizedBox(height: 32),
@@ -184,78 +209,67 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ],
         ),
         const SizedBox(height: 16),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.75, // Tăng chiều cao để không bị lệch chữ
+          ),
+          itemCount: 8,
+          itemBuilder: (context, index) {
+            final cat = _categories[index];
+            final bgColor = _getPastelColor(index);
+            final textColor = _getTextColor(index);
 
-        // 🚀 BỌC TRONG LAYOUTBUILDER ĐỂ LẤY KÍCH THƯỚC MÀN HÌNH THỰC TẾ
-        LayoutBuilder(
-            builder: (context, constraints) {
-              final itemWidth = (constraints.maxWidth - (12 * 3)) / 4;
-
-              const itemHeight = 100.0;
-
-              final dynamicRatio = itemWidth / itemHeight;
-
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: dynamicRatio, // Nhét tỷ lệ vừa tính vào đây
+            return InkWell(
+              onTap: () => _onSearch(cat.name, categoryKey: cat.searchKey),
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                decoration: BoxDecoration(
+                  color: bgColor,
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                itemCount: 8,
-                itemBuilder: (context, index) {
-                  final cat = _categories[index];
-                  final bgColor = _getPastelColor(index);
-                  final textColor = _getTextColor(index);
-
-                  return InkWell(
-                    onTap: () => _onSearch(cat.name, categoryKey: cat.searchKey),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: bgColor,
-                        borderRadius: BorderRadius.circular(16),
+                        color: Colors.white.withOpacity(0.6),
+                        shape: BoxShape.circle,
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.6),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              cat.name.substring(0, 1).toUpperCase(),
-                              style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 16),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-
-                          // 🚀 DÙNG EXPANDED ĐỂ ÉP CHỮ NẰM GỌN GÀNG KHÔNG BAO GIỜ TRÀN
-                          Expanded(
-                            child: Text(
-                              cat.name,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: textColor.withOpacity(0.8),
-                                  height: 1.1
-                              ),
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        cat.name.isNotEmpty ? cat.name.substring(0, 1).toUpperCase() : '?',
+                        style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                     ),
-                  );
-                },
-              );
-            }
+                    const SizedBox(height: 8), // Tăng khoảng cách
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Text(
+                          cat.name,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: textColor.withOpacity(0.8),
+                              height: 1.1
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -295,10 +309,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 padding: const EdgeInsets.all(20),
                 physics: const BouncingScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2, // Chia 2 cột để đọc dễ hơn chữ dài
+                  crossAxisCount: 2,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 3.5, // Tỷ lệ thẻ dẹt giống cái nút
+                  childAspectRatio: 3.5,
                 ),
                 itemCount: _categories.length,
                 itemBuilder: (context, index) {

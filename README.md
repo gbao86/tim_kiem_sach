@@ -1,10 +1,10 @@
-# 📚 Tìm Kiếm Sách (Book Search App) - Ultimate Edition v2.0.4
+# 📚 Tìm Kiếm Sách (Book Search App) - Ultimate Edition v2.0.5
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.2-blue.svg)](https://flutter.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Powered-orange.svg)](https://firebase.google.com/)
-[![Version](https://img.shields.io/badge/Version-2.0.4-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-0.2.0-green.svg)](#)
 
-**Tìm Kiếm Sách** là một ứng dụng di động đa nền tảng mạnh mẽ, kết hợp giữa hệ sinh thái **Flutter** và **Firebase**. Ứng dụng mang đến trải nghiệm đọc sách "tất cả trong một" nhờ khả năng tổng hợp dữ liệu từ 4 nguồn lớn cùng hệ thống lọc thể loại thông minh.
+**Tìm Kiếm Sách** là một ứng dụng di động đa nền tảng mạnh mẽ, kết hợp giữa hệ sinh thái **Flutter** và **Firebase**. Ứng dụng mang đến trải nghiệm đọc sách "tất cả trong một" nhờ khả năng tổng hợp dữ liệu từ các nguồn lớn cùng hệ thống lọc thể loại thông minh.
 
 ---
 
@@ -18,41 +18,45 @@ Bạn có thể xem video giới thiệu tại đây:
 
 ---
 
-## 🚀 Có gì mới ở phiên bản 2.0.4?
+## 🚀 Có gì mới ở phiên bản 2.0.5?
 
-*   **🔍 Tìm kiếm 4 nguồn song song**: Kết hợp dữ liệu từ **Google Books**, **Open Library**, **TruyenFull** và **Mê Truyện Chữ**.
-*   **🏷️ Hệ thống Lọc thông minh**: 
-    *   Thanh lọc 27 thể loại chuyên sâu (Tiên hiệp, Ngôn tình, Sách học thuật, Truyện tranh...).
-    *   Tự động ánh xạ từ khóa tiếng Anh (`subject mapping`) để tìm kiếm chính xác trên các thư viện quốc tế.
-*   **🎨 Giao diện Thể loại Mới**: Các thẻ thể loại tại Trang chủ được thiết kế lại với màu sắc đặc trưng, sinh động.
-*   **⚡ Tối ưu hiệu năng**: Cải thiện tốc độ tải trang và xử lý phân trang (Infinite Scroll) mượt mà cho đa nguồn.
+*   **🏷️ Duyệt Thể loại Chuyên sâu (Genre Search)**: 
+    *   Hỗ trợ tiền tố `genre:` trong thanh tìm kiếm (Ví dụ: `genre: Tiên Hiệp`).
+    *   Tự động ánh xạ thể loại sang danh mục chuẩn của **TruyenFull** và **Mê Truyện Chữ**.
+*   **📚 Hệ thống 55+ Thể loại**: Mở rộng kho tàng khám phá với đầy đủ các ngách truyện (Mạt thế, Hệ thống, Điền văn, Ngôn tình ngược/sủng...).
+*   **🎨 Giao diện Khám phá Hiện đại**: 
+    *   Trang chủ Grid 4 cột với màu sắc Pastel sinh động.
+    *   BottomSheet "Xem tất cả" với bố cục `Wrap` thông minh, tối ưu cho mọi kích thước màn hình.
+*   **⚡ Tối ưu Trải nghiệm (UX)**: 
+    *   **Persistent Bottom Bar**: Thao tác "Đọc ngay" và "Yêu thích" luôn sẵn sàng mà không cần cuộn trang.
+    *   **Clean Code**: Loại bỏ hoàn toàn các cảnh báo mã nguồn, tối ưu hóa bộ cào dữ liệu (Scraper) để lấy danh mục chính xác 100%.
 
 ---
 
 ## ✨ Tính Năng Cốt Lõi
 
 ### 👤 Dành Cho Người Dùng (Users)
-*   **🔍 Hybrid Search Engine**: Tìm kiếm đồng thời sách giấy, ebook quốc tế và truyện chữ Việt Nam.
+*   **🔍 Hybrid Search Engine**: Tìm kiếm đồng thời sách giấy (Google Books) và truyện chữ (TruyenFull, Mê Truyện Chữ).
 *   **📖 In-app Reader Pro**:
-    *   **Smart Ad-Blocker**: Chặn sạch quảng cáo từ các nguồn web truyện.
+    *   **Smart Ad-Blocker**: Chặn sạch quảng cáo popup, shopee overlay... bằng công nghệ `MutationObserver`.
     *   **Auto Dark Mode**: Đảo màu trang web đồng bộ với giao diện ứng dụng.
     *   **Pinch-to-zoom**: Hỗ trợ thu phóng mượt mà.
 *   **❤️ Đồng bộ đám mây**: Lưu yêu thích và lịch sử tìm kiếm qua Firebase Firestore.
 
 ### 🛡️ Dành Cho Quản Trị Viên (Admins)
 *   **📊 Dashboard Thống kê**: Biểu đồ phân tích lưu lượng và xu hướng đọc sách (`fl_chart`).
-*   **👥 Quản lý User**: Phân quyền Admin/User và quản lý tài khoản chuyên sâu.
+*   **👥 Quản lý User**: Phân quyền Admin/User và quản lý tài khoản chuyên sâu (Lọc theo A-Z, Ngày tạo, Quyền hạn).
 
 ---
 
 ## 🛠️ Công Nghệ Sử Dụng
 
-| Thành phần | Công nghệ / Thư viện |
-| :--- | :--- |
-| **Framework** | Flutter (SDK >=3.0.0) |
-| **API/Scraping** | Google Books, Open Library, TruyenFull, Metruyenchu |
-| **Backend** | Firebase (Auth, Firestore, Messaging, Functions) |
-| **Networking** | `http`, `html` (Web Scraping), `webview_flutter` |
+| Thành phần       | Công nghệ / Thư viện                             |
+|:-----------------|:-------------------------------------------------|
+| **Framework**    | Flutter (SDK >=3.0.0)                            |
+| **API/Scraping** | Google Books, TruyenFull, Metruyenchu            |
+| **Backend**      | Firebase (Auth, Firestore, Messaging, Functions) |
+| **Networking**   | `http`, `html` (Web Scraping), `webview_flutter` |
 
 ---
 
@@ -60,7 +64,7 @@ Bạn có thể xem video giới thiệu tại đây:
 
 ```text
 lib/
-├── api/          # Google Books, Open Library, TruyenFull, Metruyenchu
+├── api/          # Google Books, TruyenFull, Metruyenchu
 ├── models/       # Book, User, Analytics models
 ├── screens/      # Home, SearchResults, Reader, Admin panels
 ├── services/     # Firebase & Database logic
@@ -85,4 +89,4 @@ Xem chi tiết lịch sử cập nhật tại file **[CHANGELOG.md](./CHANGELOG.
 ## License
 Dự án này được phát hành dưới giấy phép [GNU GPL v3](LICENSE).
 ---
-> Phiên bản v2.0.4 mang đến sự lột xác về khả năng tìm kiếm và trải nghiệm người dùng. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!
+> Phiên bản v2.0.5 mang đến sự lột xác về khả năng tìm kiếm và trải nghiệm người dùng. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!

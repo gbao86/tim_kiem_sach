@@ -6,8 +6,8 @@ Chúng tôi tích cực cập nhật và bảo mật cho các phiên bản sau:
 
 | Phiên bản | Được hỗ trợ |
 | :--- | :--- |
-| 2.0.x | ✅ Có |
-| 1.0.x | ❌ Không |
+| 0.2.x | ✅ Có |
+| 0.1.x | ❌ Không |
 
 ## Báo cáo lỗ hổng bảo mật (Reporting a Vulnerability)
 
