@@ -18,11 +18,11 @@
 
 Bạn có thể xem video giới thiệu tại đây:
 
-👉 **[Xem Video Demo v1.0.1 trên YouTube](https://youtu.be/s3EeOYbCrl0?si=GE2SGLBO_agpzHvt)**
+👉 **[Xem Video Demo v0.0.1 trên YouTube](https://youtu.be/s3EeOYbCrl0?si=GE2SGLBO_agpzHvt)**
 
 ---
 
-## 🚀 Có gì mới ở phiên bản 2.0.5?
+## 🚀 Có gì mới ở phiên bản 0.2.0?
 
 *   **🏷️ Duyệt Thể loại Chuyên sâu (Genre Search)**: 
     *   Hỗ trợ tiền tố `genre:` trong thanh tìm kiếm (Ví dụ: `genre: Tiên Hiệp`).
