@@ -1,12 +1,8 @@
-# 📚 Tìm Kiếm Sách (Book Search App) - Ultimate Edition v2.0.5
+# 📚 Tìm Kiếm Sách (Book Search App) - Ultimate Edition v0.2.0
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.2-blue.svg)](https://flutter.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Powered-orange.svg)](https://firebase.google.com/)
-<<<<<<< HEAD
 [![Version](https://img.shields.io/badge/Version-0.2.0-green.svg)](#)
-=======
-[![Version](https://img.shields.io/badge/Version-2.0.5-green.svg)](#)
->>>>>>> 081efe3e5dde307f1e767544f2b3bc9f59341f6c
 
 **Tìm Kiếm Sách** là một ứng dụng di động đa nền tảng mạnh mẽ, kết hợp giữa hệ sinh thái **Flutter** và **Firebase**. Ứng dụng mang đến trải nghiệm đọc sách "tất cả trong một" nhờ khả năng tổng hợp dữ liệu từ các nguồn lớn cùng hệ thống lọc thể loại thông minh.
 
@@ -93,4 +89,4 @@ Xem chi tiết lịch sử cập nhật tại file **[CHANGELOG.md](./CHANGELOG.
 ## License
 Dự án này được phát hành dưới giấy phép [GNU GPL v3](LICENSE).
 ---
-> Phiên bản v2.0.5 mang đến sự lột xác về khả năng tìm kiếm và trải nghiệm người dùng. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!
+> Phiên bản v0.2.0 mang đến sự lột xác về khả năng tìm kiếm và trải nghiệm người dùng. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!
