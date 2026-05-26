@@ -83,7 +83,13 @@ Xem chi tiết lịch sử cập nhật tại file **[CHANGELOG.md](./CHANGELOG.
 
 1. **Cài đặt dependencies**: `flutter pub get`
 2. **Cấu hình Firebase**: Thêm `google-services.json` vào `android/app/`.
-3. **Run**: `flutter run`
+3. **Cấu hình Google Books API Key** (Không bắt buộc, nhưng khuyến nghị):
+   - **Cách 1 (Dynamic)**: Cấu hình tài liệu trong Cloud Firestore tại `configs/google_books` với trường `api_key`.
+   - **Cách 2 (Compile-time)**: Chạy/Build app kèm tham số định nghĩa môi trường:
+     ```bash
+     flutter run --dart-define=GOOGLE_BOOKS_API_KEY=YOUR_API_KEY
+     ```
+4. **Run**: `flutter run`
 
 ---
 ## License
