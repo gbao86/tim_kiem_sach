@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thay thế hằng số màu `Colors.white75` không được Flutter hỗ trợ mặc định thành `Colors.white70` trong `admin_analytics_screen.dart` và `admin_user_management_screen.dart`.
 - Sửa lỗi biên dịch `curveMode` và `CurveMode` không tồn tại trong phiên bản `fl_chart` của dự án bằng cách loại bỏ và sử dụng `isCurved: true` tối ưu.
 - Gỡ bỏ import `constants.dart` không sử dụng trong `admin_notification_screen.dart`.
+- **Bảo mật**: Khắc phục cảnh báo rò rỉ bảo mật bằng cách loại bỏ Google API Key cứng trong mã nguồn, chuyển sang đọc thông minh từ file môi trường cục bộ `.env` (được bảo mật trong `.gitignore`), Cloud Firestore động, hoặc `--dart-define` lúc biên dịch.
 
 ---
 

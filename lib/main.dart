@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 // Screens
 import 'screens/home_screen.dart';
@@ -35,6 +36,14 @@ Future<void> logAppOpenEvent() async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+
+  // Load environment variables
+  try {
+    await dotenv.load(fileName: ".env");
+    print('✅ Đã tải file .env thành công.');
+  } catch (e) {
+    print('⚠️ Cảnh báo: Không thể tải file .env ($e). Sẽ sử dụng cấu hình mặc định/Firestore.');
+  }
 
   // Gọi ghi log khi mở app
   logAppOpenEvent();

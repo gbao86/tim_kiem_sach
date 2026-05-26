@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/book.dart';
 import '../utils/constants.dart';
 
@@ -13,6 +14,19 @@ class GoogleBooksApi {
 
   Future<String?> _getApiKey() async {
     if (_apiKeyCache != null) return _apiKeyCache;
+
+    // 1. Try reading from local .env first (for local development)
+    try {
+      final envKey = dotenv.env['GOOGLE_BOOKS_API_KEY'];
+      if (envKey != null && envKey.isNotEmpty) {
+        _apiKeyCache = envKey;
+        return _apiKeyCache;
+      }
+    } catch (e) {
+      // Ignore
+    }
+
+    // 2. Fallback to Cloud Firestore
     try {
       final doc = await FirebaseFirestore.instance
           .collection('configs')
@@ -21,11 +35,15 @@ class GoogleBooksApi {
           .timeout(const Duration(seconds: 2));
       if (doc.exists && doc.data() != null) {
         _apiKeyCache = doc.data()?['api_key'] as String?;
-        return _apiKeyCache;
+        if (_apiKeyCache != null && _apiKeyCache!.isNotEmpty) {
+          return _apiKeyCache;
+        }
       }
     } catch (e) {
       // Ignore and fallback
     }
+
+    // 3. Fallback to compile-time environment variable
     return Constants.googleBooksApiKey;
   }
 
