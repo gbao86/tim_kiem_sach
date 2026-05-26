@@ -8,7 +8,8 @@ Chúng tôi chỉ hỗ trợ các phiên bản hiện tại của ứng dụng.
 
 | Phiên bản | Trạng thái |
 | --- | --- |
-| 0.2.x | Đang hỗ trợ |
+| 0.3.x | Đang hỗ trợ |
+| 0.2.x | Ngưng hỗ trợ |
 | 0.1.x | Ngưng hỗ trợ |
 
 ## Báo cáo lỗ hổng bảo mật

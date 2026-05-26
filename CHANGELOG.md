@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-05-26
+
+### ✨ Thêm mới & Cải tiến (Added & Improved)
+- **Nâng cấp giao diện người dùng (UI/UX) Slate-Indigo Premium**:
+  - **Màn hình Lịch sử Tìm kiếm (`history_screen.dart`)**: Thiết kế đốm sáng gradient huyền ảo phía dưới nền, thẻ kính mờ glassmorphism và các huy hiệu pill badges hiển thị mốc thời gian và kết quả tìm kiếm trực quan.
+  - **Màn hình Thống kê Admin (`admin_analytics_screen.dart`)**: Biểu đồ fl_chart được đổi màu chuyển sắc cao cấp, bổ sung tooltip mờ khi chạm, dropdown người dùng bo tròn có shadow nổi, và phần chi tiết người dùng dạng Profile Avatar phát sáng.
+  - **Màn hình Gửi thông báo (`admin_notification_screen.dart`)**: Đưa form nhập liệu vào hộp kính mờ co giãn, bo góc input mềm mại và nút gửi Gradient Blue-Indigo phát sáng neon.
+  - **Màn hình Thống kê lưu lượng (`admin_traffic_screen.dart`)**: Biểu đồ đường Line Chart dạng sóng uốn lượn có gradient tô bóng dưới, hiển thị danh sách sách yêu thích lấy từ CachedNetworkImage bo góc đổ bóng nổi khối.
+  - **Màn hình Quản lý thành viên (`admin_user_management_screen.dart`)**: Cải tiến thẻ người dùng gọn gàng, chip phân quyền màu sắc tươi sáng, nút Shield và Trash dạng icon tròn mờ thanh lịch, và bộ chọn Radio phân quyền dạng thẻ.
+- **Hộp thoại kính mờ đồng bộ**: Toàn bộ các Dialog thao tác của admin (xóa user, cập nhật quyền, chi tiết lượng tìm kiếm) được cách điệu thành hộp kính mờ bo góc 24px sang trọng.
+
+### 🛠 Sửa lỗi (Fixed)
+- Sửa lỗi biên dịch do thiếu import `theme_provider.dart` trong `admin_analytics_screen.dart`.
+- Thay thế hằng số màu `Colors.white75` không được Flutter hỗ trợ mặc định thành `Colors.white70` trong `admin_analytics_screen.dart` và `admin_user_management_screen.dart`.
+- Sửa lỗi biên dịch `curveMode` và `CurveMode` không tồn tại trong phiên bản `fl_chart` của dự án bằng cách loại bỏ và sử dụng `isCurved: true` tối ưu.
+- Gỡ bỏ import `constants.dart` không sử dụng trong `admin_notification_screen.dart`.
+
+---
+
+## [0.3.0] - 2026-05-26
+
+
+### ✨ Thêm mới & Cải tiến (Added & Improved)
+- **Tối ưu hóa đa nguồn**: Loại bỏ scraper Mê Truyện Chữ (đã ngừng hoạt động vĩnh viễn), giảm thời gian tải trang kết quả tìm kiếm từ 8 giây xuống dưới 2 giây.
+- **Tích hợp API Key cho Google Books**: Hỗ trợ nạp API Key của Google Books động từ Firestore hoặc fallback từ Constants, giải quyết dứt điểm lỗi Quota Exceeded (429) và Permission Denied (403).
+- **Tự động cào chi tiết truyện**: Tích hợp cào Ảnh bìa truyện và Tên tác giả thực tế trực tiếp từ trang chi tiết của TruyenFull thay vì hiển thị "Đang cập nhật" hoặc để trống.
+
+### 🛠 Sửa lỗi (Fixed)
+- **Sửa lỗi Tìm kiếm Thể loại**: Cập nhật scraper sang tên miền mới đang hoạt động của TruyenFull (`truyenfullmoi.com`) và chỉnh sửa các bộ chọn HTML tương ứng để cào đúng truyện.
+- **Định tuyến danh sách & thể loại**: Tự động phát hiện và ánh xạ các danh sách đặc biệt (Truyện Hot, Truyện Mới, Truyện Full) sang `/danh-sach/` và các thể loại sang `/the-loai/` để tránh lỗi 404 từ máy chủ TruyenFull.
+
+---
+
 ## [0.2.0] - 2026-03-29
 
 ### ✨ Thêm mới (Added)

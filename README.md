@@ -1,8 +1,9 @@
-# 📚 Tìm Kiếm Sách (Book Search App) - Ultimate Edition v0.2.0
+# 📚 Tìm Kiếm Sách (Book Search App) - Ultimate Edition v0.3.1
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.2-blue.svg)](https://flutter.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Powered-orange.svg)](https://firebase.google.com/)
-[![Version](https://img.shields.io/badge/Version-0.2.0-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-0.3.1-green.svg)](#)
+
 
 **Tìm Kiếm Sách** là một ứng dụng di động đa nền tảng mạnh mẽ, kết hợp giữa hệ sinh thái **Flutter** và **Firebase**. Ứng dụng mang đến trải nghiệm đọc sách "tất cả trong một" nhờ khả năng tổng hợp dữ liệu từ các nguồn lớn cùng hệ thống lọc thể loại thông minh.
 
@@ -18,18 +19,15 @@ Bạn có thể xem video giới thiệu tại đây:
 
 ---
 
-## 🚀 Có gì mới ở phiên bản 0.2.0?
+## 🚀 Có gì mới ở phiên bản 0.3.1?
 
-*   **🏷️ Duyệt Thể loại Chuyên sâu (Genre Search)**: 
-    *   Hỗ trợ tiền tố `genre:` trong thanh tìm kiếm (Ví dụ: `genre: Tiên Hiệp`).
-    *   Tự động ánh xạ thể loại sang danh mục chuẩn của **TruyenFull** và **Mê Truyện Chữ**.
-*   **📚 Hệ thống 55+ Thể loại**: Mở rộng kho tàng khám phá với đầy đủ các ngách truyện (Mạt thế, Hệ thống, Điền văn, Ngôn tình ngược/sủng...).
-*   **🎨 Giao diện Khám phá Hiện đại**: 
-    *   Trang chủ Grid 4 cột với màu sắc Pastel sinh động.
-    *   BottomSheet "Xem tất cả" với bố cục `Wrap` thông minh, tối ưu cho mọi kích thước màn hình.
-*   **⚡ Tối ưu Trải nghiệm (UX)**: 
-    *   **Persistent Bottom Bar**: Thao tác "Đọc ngay" và "Yêu thích" luôn sẵn sàng mà không cần cuộn trang.
-    *   **Clean Code**: Loại bỏ hoàn toàn các cảnh báo mã nguồn, tối ưu hóa bộ cào dữ liệu (Scraper) để lấy danh mục chính xác 100%.
+*   **💎 Giao diện UI/UX Slate-Indigo Premium**: Thiết kế lại toàn bộ app (Lịch sử tìm kiếm, Thống kê, Gửi thông báo, Quản lý user) với phong cách kính mờ (glassmorphism), đốm sáng gradient nền mượt mà, các huy hiệu pill badges bo góc tròn, và modal hộp thoại kính mờ đồng bộ.
+*   **⚙️ Nâng cấp & Sửa lỗi Admin Screens**: Sửa lỗi biên dịch fl_chart và theme_provider trong các màn hình admin, hiển thị tooltip mờ khi chạm, vẽ Line Chart lượng tìm kiếm dạng sóng gradient uốn lượn, và tích hợp CachedNetworkImage hiển thị ảnh bìa.
+*   **⚡ Tối ưu hóa Tốc độ Tìm kiếm**: Loại bỏ nguồn Mê Truyện Chữ đã đóng cửa vĩnh viễn, giúp giảm thời gian tải kết quả tìm kiếm đa nguồn xuống dưới 2 giây (nhanh gấp 4 lần).
+*   **🔑 Fix lỗi Google Books API**: Tích hợp API Key và cơ chế tải khóa động từ Firestore, giải quyết dứt điểm lỗi quota/chặn API.
+*   **🏷️ Sửa lỗi Tìm kiếm Thể loại**: Cập nhật scraper sang tên miền mới `truyenfullmoi.com` và bộ chọn HTML tương ứng, tự động ánh xạ chính xác các thể loại và danh sách đặc biệt để tránh lỗi 404.
+*   **📖 Đầy đủ Ảnh bìa & Tác giả**: Tự động lấy ảnh bìa và tác giả thực tế từ trang chi tiết cho các truyện cào từ TruyenFull.
+
 
 ---
 
@@ -64,11 +62,13 @@ Bạn có thể xem video giới thiệu tại đây:
 
 ```text
 lib/
-├── api/          # Google Books, TruyenFull, Metruyenchu
-├── models/       # Book, User, Analytics models
-├── screens/      # Home, SearchResults, Reader, Admin panels
-├── services/     # Firebase & Database logic
-└── widgets/      # BookCard, CategoryBar, CustomSearchBar
+├── api/          # Các bộ cào dữ liệu Google Books & TruyenFull Scrapers
+├── models/       # Book, UserModel, FavoriteBook, SearchHistory, Analytics models
+├── screens/      # Home, SearchResults, BookDetail, Settings, History, Admin panels
+├── services/     # Firebase Auth, Cloud Firestore & Database logic
+├── utils/        # ThemeProvider, Constants
+├── widgets/      # BookCard, SearchBar, LoadingIndicator
+└── main.dart     # Điểm khởi chạy chính của ứng dụng (App Entrypoint)
 ```
 
 ---
@@ -89,4 +89,4 @@ Xem chi tiết lịch sử cập nhật tại file **[CHANGELOG.md](./CHANGELOG.
 ## License
 Dự án này được phát hành dưới giấy phép [GNU GPL v3](LICENSE).
 ---
-> Phiên bản v0.2.0 mang đến sự lột xác về khả năng tìm kiếm và trải nghiệm người dùng. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!
+> Phiên bản v0.3.1 mang đến sự lột xác về khả năng tìm kiếm và trải nghiệm người dùng. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!

@@ -1,11 +1,14 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'dart:math';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../models/analytics.dart';
 import '../services/auth_service.dart';
+import '../utils/theme_provider.dart';
 import '../widgets/loading_indicator.dart';
 
 enum TimeFilter { day, month, year }
@@ -17,7 +20,7 @@ class AdminTrafficScreen extends StatefulWidget {
   _AdminTrafficScreenState createState() => _AdminTrafficScreenState();
 }
 
-class _AdminTrafficScreenState extends State<AdminTrafficScreen> {
+class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTickerProviderStateMixin {
   bool _isLoading = true;
   bool _isAdmin = false;
 
@@ -52,6 +55,9 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> {
     if (mounted) {
       setState(() {
         _isAdmin = isAdmin;
+        if (!_isAdmin) {
+          _isLoading = false;
+        }
       });
     }
   }
@@ -66,7 +72,7 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> {
         _userMap[doc.id] = (name != null && name.trim().isNotEmpty) ? name : (email ?? 'Khách');
       }
     } catch (e) {
-      print('Lỗi tải danh sách user: $e');
+      debugPrint('Lỗi tải danh sách user: $e');
     }
   }
 
@@ -161,7 +167,9 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> {
         fetchedBooks.add(data);
       }
       if (mounted) setState(() => _favoriteBooks = fetchedBooks);
-    } catch (e) {}
+    } catch (e) {
+      debugPrint('Error fetching favorites: $e');
+    }
   }
 
   String _formatChartDate(DateTime dateTime) {
@@ -188,177 +196,738 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> {
   }
 
   void _showDetailsDialog(DateTime selectedDate) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Theme.of(context).cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Chi tiết ${_formatListDate(selectedDate)}'),
-        content: SizedBox(
-          width: double.maxFinite,
-          height: 400,
-          child: FutureBuilder<List<Map<String, dynamic>>>(
-            future: _fetchQueries(selectedDate),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: LoadingIndicator());
-              if (!snapshot.hasData || snapshot.data!.isEmpty) return const Center(child: Text('Không có dữ liệu.'));
-              return ListView.separated(
-                itemCount: snapshot.data!.length,
-                separatorBuilder: (_, __) => const Divider(),
-                itemBuilder: (context, index) {
-                  final data = snapshot.data![index];
-                  return ListTile(
-                    leading: const Icon(Icons.person_search, color: Colors.blueAccent),
-                    title: Text(data['query'], style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('User: ${data['userName']}'),
-                    trailing: Text(DateFormat('HH:mm').format(data['timestamp'])),
-                  );
-                },
-              );
-            },
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B).withOpacity(0.85) : Colors.white.withOpacity(0.9),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.25),
+                    blurRadius: 30,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).primaryColor.withOpacity(0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.person_search_rounded, color: Theme.of(context).primaryColor, size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _formatListDate(selectedDate),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.maxFinite,
+                    height: 350,
+                    child: FutureBuilder<List<Map<String, dynamic>>>(
+                      future: _fetchQueries(selectedDate),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const Center(child: LoadingIndicator());
+                        }
+                        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                          return const Center(child: Text('Không có dữ liệu tìm kiếm.'));
+                        }
+                        return ListView.separated(
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: snapshot.data!.length,
+                          separatorBuilder: (_, __) => Divider(color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9)),
+                          itemBuilder: (context, index) {
+                            final data = snapshot.data![index];
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).primaryColor.withOpacity(0.08),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(Icons.search_rounded, color: Theme.of(context).primaryColor, size: 18),
+                              ),
+                              title: Text(data['query'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                              subtitle: Text('User: ${data['userName']}', style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF64748B), fontSize: 12)),
+                              trailing: Text(
+                                DateFormat('HH:mm').format(data['timestamp']),
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      ),
+                      child: const Text('Đóng', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng'))],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = Provider.of<ThemeProvider>(context);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = themeProvider.isDarkMode;
 
-    if (!_isAdmin && !_isLoading) return Scaffold(body: Center(child: Text('Admin Only', style: theme.textTheme.titleMedium)));
+    if (!_isAdmin && !_isLoading) {
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        appBar: AppBar(
+          title: const Text('Truy cập từ chối', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+          centerTitle: true,
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          flexibleSpace: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: isDark 
+                  ? [const Color(0xFF0F172A), const Color(0xFF1E293B)] 
+                  : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+          ),
+        ),
+        body: Stack(
+          children: [
+            _buildAmbientBackground(context, isDark),
+            Center(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(32),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E293B).withOpacity(0.7) : Colors.white.withOpacity(0.85),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
+                            width: 1.5,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                              blurRadius: 20,
+                              offset: const Offset(0, 10),
+                            )
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: Colors.redAccent.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.redAccent.withOpacity(0.2),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.security_rounded,
+                                size: 56,
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              'Từ Chối Truy Cập',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Bạn không có quyền quản trị viên để xem thống kê lưu lượng này.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                height: 1.5,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 32),
+                            ElevatedButton.icon(
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 18),
+                              label: const Text('Quay lại', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                              style: ElevatedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                backgroundColor: isDark ? const Color(0xFF3B82F6) : theme.primaryColor,
+                                elevation: 4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     double maxY = 5;
-    if (_analytics.isNotEmpty) maxY = _analytics.map((e) => e.searchCount).reduce(max).toDouble() * 1.3;
+    if (_analytics.isNotEmpty) {
+      maxY = _analytics.map((e) => e.searchCount).reduce(max).toDouble() * 1.3;
+    }
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Thống kê hệ thống', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Thống kê hệ thống',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
+        ),
         centerTitle: true,
         elevation: 0,
         backgroundColor: Colors.transparent,
+        flexibleSpace: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: isDark 
+                ? [const Color(0xFF0F172A), const Color(0xFF1E293B)] 
+                : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+        ),
       ),
-      body: _isLoading ? const Center(child: LoadingIndicator()) : SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Filter Toggle
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: isDark ? Colors.white10 : Colors.grey.shade200, borderRadius: BorderRadius.circular(20)),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildFilterBtn('Ngày', TimeFilter.day),
-                    _buildFilterBtn('Tháng', TimeFilter.month),
-                    _buildFilterBtn('Năm', TimeFilter.year),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Chart
-            Row(children: [const Icon(Icons.insights, color: Colors.blueAccent), const SizedBox(width: 8), Text('Biểu đồ lượng tìm kiếm', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))]),
-            const SizedBox(height: 16),
-            Container(
-              decoration: BoxDecoration(color: theme.cardColor, borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.3 : 0.05), blurRadius: 10)]),
-              child: _analytics.isEmpty ? const SizedBox(height: 250, child: Center(child: Text('Trống'))) : SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 32, right: 24, left: 12, bottom: 12),
-                  child: SizedBox(
-                    width: max(MediaQuery.of(context).size.width - 64, _analytics.length * 64.0),
-                    height: 250,
-                    child: LineChart(LineChartData(
-                      gridData: FlGridData(show: true, drawVerticalLine: false, horizontalInterval: maxY / 4, getDrawingHorizontalLine: (_) => FlLine(color: isDark ? Colors.white10 : Colors.black12, strokeWidth: 1)),
-                      titlesData: FlTitlesData(
-                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 30, getTitlesWidget: (v, _) => Text(v.toInt().toString(), style: TextStyle(color: theme.hintColor, fontSize: 10)))),
-                        bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, interval: 1, getTitlesWidget: (v, _) {
-                          if (v < 0 || v >= _analytics.length) return const SizedBox();
-                          return Padding(padding: const EdgeInsets.only(top: 8), child: Text(_formatChartDate(_analytics[v.toInt()].timestamp), style: TextStyle(fontSize: 10, color: theme.hintColor)));
-                        })),
+      body: _isLoading
+          ? const Center(child: LoadingIndicator())
+          : Stack(
+        children: [
+          _buildAmbientBackground(context, isDark),
+          RefreshIndicator(
+            onRefresh: _fetchRawAnalyticsData,
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Filter Toggle Segment
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E293B) : Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: isDark ? Colors.white.withOpacity(0.05) : Colors.transparent,
+                        ),
                       ),
-                      borderData: FlBorderData(show: false),
-                      lineBarsData: [LineChartBarData(
-                        spots: _analytics.asMap().entries.map((e) => FlSpot(e.key.toDouble(), e.value.searchCount.toDouble())).toList(),
-                        isCurved: true,
-                        color: Colors.blueAccent,
-                        barWidth: 4,
-                        belowBarData: BarAreaData(show: true, gradient: LinearGradient(colors: [Colors.blueAccent.withOpacity(0.3), Colors.blueAccent.withOpacity(0)], begin: Alignment.topCenter, end: Alignment.bottomCenter)),
-                        dotData: FlDotData(show: true),
-                      )],
-                    )),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildFilterBtn('Ngày', TimeFilter.day, isDark),
+                          _buildFilterBtn('Tháng', TimeFilter.month, isDark),
+                          _buildFilterBtn('Năm', TimeFilter.year, isDark),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 28),
+
+                  // Chart Card
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.blueAccent.withOpacity(0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.insights_rounded, color: Colors.blueAccent, size: 20),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Biểu đồ lượng tìm kiếm',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: isDark ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.03),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: _analytics.isEmpty
+                        ? const SizedBox(
+                      height: 250,
+                      child: Center(
+                        child: Text(
+                          'Trống',
+                          style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    )
+                        : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 24, right: 16, left: 8, bottom: 8),
+                        child: SizedBox(
+                          width: max(MediaQuery.of(context).size.width - 64, _analytics.length * 68.0),
+                          height: 250,
+                          child: LineChart(LineChartData(
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              horizontalInterval: maxY / 4,
+                              getDrawingHorizontalLine: (_) => FlLine(
+                                color: isDark ? Colors.white.withOpacity(0.08) : Colors.black12,
+                                strokeWidth: 1,
+                              ),
+                            ),
+                            titlesData: FlTitlesData(
+                              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 32,
+                                  getTitlesWidget: (v, _) => Text(
+                                    v.toInt().toString(),
+                                    style: TextStyle(color: theme.hintColor, fontSize: 10),
+                                  ),
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  interval: 1,
+                                  getTitlesWidget: (v, _) {
+                                    if (v < 0 || v >= _analytics.length) return const SizedBox();
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Text(
+                                        _formatChartDate(_analytics[v.toInt()].timestamp),
+                                        style: TextStyle(fontSize: 10, color: theme.hintColor, fontWeight: FontWeight.w500),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            lineBarsData: [
+                              LineChartBarData(
+                                spots: _analytics.asMap().entries.map((e) => FlSpot(e.key.toDouble(), e.value.searchCount.toDouble())).toList(),
+                                isCurved: true,
+                                color: Colors.blueAccent,
+
+                                barWidth: 4,
+                                belowBarData: BarAreaData(
+                                  show: true,
+                                  gradient: LinearGradient(
+                                    colors: [Colors.blueAccent.withOpacity(0.35), Colors.blueAccent.withOpacity(0)],
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                  ),
+                                ),
+                                dotData: FlDotData(
+                                  show: true,
+                                  getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
+                                    radius: 4.5,
+                                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                    strokeColor: Colors.blueAccent,
+                                    strokeWidth: 2.5,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Detail List Section
+                  Text(
+                    'Chi tiết lưu lượng',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _analytics.length,
+                    itemBuilder: (context, index) {
+                      final analytic = _analytics[_analytics.length - 1 - index];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: isDark ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.02),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () => _showDetailsDialog(analytic.timestamp),
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12.0),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blueAccent.withOpacity(0.08),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Icon(Icons.calendar_today_rounded, color: Colors.blueAccent, size: 20),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Text(
+                                      _formatListDate(analytic.timestamp),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blueAccent.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      '${analytic.searchCount} lượt',
+                                      style: const TextStyle(
+                                        color: Colors.blueAccent,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Favorites Section
+                  Text(
+                    'Sách được yêu thích',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  _favoriteBooks.isEmpty
+                      ? const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(24.0),
+                      child: Center(child: Text('Trống', style: TextStyle(color: Colors.grey))),
+                    ),
+                  )
+                      : ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _favoriteBooks.length,
+                    itemBuilder: (context, index) {
+                      final b = _favoriteBooks[index];
+                      final coverUrl = b['coverUrl'] as String?;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: isDark ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.02),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12.0),
+                          child: Row(
+                            children: [
+                              // Cover Book Image
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: coverUrl != null && coverUrl.isNotEmpty
+                                    ? CachedNetworkImage(
+                                  imageUrl: coverUrl,
+                                  width: 44,
+                                  height: 64,
+                                  fit: BoxFit.cover,
+                                  placeholder: (context, url) => Container(
+                                    width: 44,
+                                    height: 64,
+                                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                                    child: const Center(child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 1.5))),
+                                  ),
+                                  errorWidget: (context, url, error) => Container(
+                                    width: 44,
+                                    height: 64,
+                                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                                    child: const Icon(Icons.book_rounded, color: Colors.grey, size: 20),
+                                  ),
+                                )
+                                    : Container(
+                                  width: 44,
+                                  height: 64,
+                                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                                  child: const Icon(Icons.book_rounded, color: Colors.grey, size: 20),
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+
+                              // Book Info
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      b['title'] ?? 'N/A',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Row(
+                                      children: [
+                                        Icon(Icons.edit_rounded, size: 12, color: isDark ? Colors.white38 : const Color(0xFF94A3B8)),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            'Tác giả: ${b['author'] ?? 'Không rõ'}',
+                                            style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF475569), fontSize: 12),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        Icon(Icons.person_rounded, size: 12, color: isDark ? Colors.white38 : const Color(0xFF94A3B8)),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            'Người thích: ${b['userName'] ?? 'Khách'}',
+                                            style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF475569), fontSize: 12),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
 
-            const SizedBox(height: 32),
-            Text('Chi tiết lưu lượng', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _analytics.length,
-              itemBuilder: (context, index) {
-                final analytic = _analytics[_analytics.length - 1 - index];
-                return Card(
-                  color: theme.cardColor,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  child: ListTile(
-                    leading: const Icon(Icons.calendar_today, color: Colors.blueAccent),
-                    title: Text(_formatListDate(analytic.timestamp), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    trailing: Chip(label: Text('${analytic.searchCount} lượt'), backgroundColor: Colors.blueAccent.withOpacity(0.1)),
-                    onTap: () => _showDetailsDialog(analytic.timestamp),
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 32),
-            Text('Sách được yêu thích', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            _favoriteBooks.isEmpty ? const Center(child: Text('Trống')) : ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _favoriteBooks.length,
-              itemBuilder: (context, index) {
-                final b = _favoriteBooks[index];
-                return Card(
-                  color: theme.cardColor,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: ListTile(
-                    leading: b['coverUrl'] != null ? Image.network(b['coverUrl'], width: 40, fit: BoxFit.cover) : const Icon(Icons.book),
-                    title: Text(b['title'] ?? 'N/A', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('Tác giả: ${b['author']} - User: ${b['userName']}'),
-                  ),
-                );
-              },
-            ),
-          ],
+  Widget _buildFilterBtn(String label, TimeFilter filter, bool isDark) {
+    bool sel = _selectedFilter == filter;
+    return GestureDetector(
+      onTap: () => _onFilterChanged(filter),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        decoration: BoxDecoration(
+          color: sel ? Theme.of(context).primaryColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: sel
+              ? [
+            BoxShadow(
+              color: Theme.of(context).primaryColor.withOpacity(0.3),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            )
+          ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: sel
+                ? Colors.white
+                : (isDark ? Colors.white60 : const Color(0xFF475569)),
+            fontWeight: sel ? FontWeight.bold : FontWeight.w500,
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildFilterBtn(String label, TimeFilter filter) {
-    bool sel = _selectedFilter == filter;
-    return GestureDetector(
-      onTap: () => _onFilterChanged(filter),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        decoration: BoxDecoration(color: sel ? Colors.blueAccent : Colors.transparent, borderRadius: BorderRadius.circular(16)),
-        child: Text(label, style: TextStyle(color: sel ? Colors.white : Colors.grey, fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
-      ),
+  Widget _buildAmbientBackground(BuildContext context, bool isDark) {
+    return Stack(
+      children: [
+        Positioned(
+          top: -120,
+          left: -120,
+          width: 320,
+          height: 320,
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  isDark
+                      ? const Color(0xFF6366F1).withOpacity(0.08)
+                      : const Color(0xFF3B82F6).withOpacity(0.05),
+                  isDark
+                      ? const Color(0xFF6366F1).withOpacity(0.005)
+                      : const Color(0xFF3B82F6).withOpacity(0.005),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: -150,
+          right: -150,
+          width: 380,
+          height: 380,
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  isDark
+                      ? const Color(0xFFEC4899).withOpacity(0.06)
+                      : const Color(0xFF818CF8).withOpacity(0.03),
+                  isDark
+                      ? const Color(0xFFEC4899).withOpacity(0.005)
+                      : const Color(0xFF818CF8).withOpacity(0.005),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1,6 +1,7 @@
 class Constants {
   // API
   static const String googleBooksBaseUrl = 'https://www.googleapis.com/books/v1/volumes';
+  static const String googleBooksApiKey = 'AIzaSyDoOYxtpSwrx2mzl_eyeSrgl54Dd4UUsto';
   static const int maxResults = 40;
   /// Kết quả tìm kiếm: tải ban đầu và mỗi lần cuộn thêm
   static const int searchInitialBatchSize = 30;

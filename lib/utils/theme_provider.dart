@@ -16,16 +16,16 @@ class ThemeProvider with ChangeNotifier {
   }
 
   final ThemeData _lightTheme = ThemeData(
-    primaryColor: Colors.blue,
+    primaryColor: const Color(0xFF2563EB),
     colorScheme: const ColorScheme.light(
-      primary: Colors.blue,
-      secondary: Colors.blueAccent,
-      background: Colors.white,
+      primary: Color(0xFF2563EB),
+      secondary: Color(0xFF4F46E5),
+      background: Color(0xFFF8FAFC),
       surface: Colors.white,
     ),
-    scaffoldBackgroundColor: Colors.white,
+    scaffoldBackgroundColor: const Color(0xFFF8FAFC),
     appBarTheme: const AppBarTheme(
-      color: Colors.blue,
+      color: Color(0xFF2563EB),
       elevation: 0,
       iconTheme: IconThemeData(color: Colors.white),
       titleTextStyle: TextStyle(
@@ -34,11 +34,12 @@ class ThemeProvider with ChangeNotifier {
         fontWeight: FontWeight.bold,
       ),
     ),
-    // Đã đổi CardTheme thành CardThemeData
     cardTheme: CardThemeData(
-      elevation: 4,
+      color: Colors.white,
+      elevation: 2,
+      shadowColor: Colors.black.withOpacity(0.04),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
       ),
     ),
     fontFamily: 'Roboto',
@@ -46,53 +47,54 @@ class ThemeProvider with ChangeNotifier {
       titleLarge: TextStyle(
         fontSize: 24,
         fontWeight: FontWeight.bold,
-        color: Colors.black87,
+        color: Color(0xFF0F172A),
       ),
       titleMedium: TextStyle(
         fontSize: 18,
         fontWeight: FontWeight.bold,
-        color: Colors.black87,
+        color: Color(0xFF1E293B),
       ),
       bodyLarge: TextStyle(
         fontSize: 16,
-        color: Colors.black87,
+        color: Color(0xFF334155),
       ),
       bodyMedium: TextStyle(
         fontSize: 14,
-        color: Colors.black54,
+        color: Color(0xFF64748B),
       ),
     ),
     buttonTheme: ButtonThemeData(
-      buttonColor: Colors.blue,
+      buttonColor: const Color(0xFF2563EB),
       textTheme: ButtonTextTheme.primary,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Colors.blue, width: 2),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF2563EB), width: 2),
       ),
       filled: true,
-      fillColor: Colors.grey[100],
+      fillColor: Colors.white,
     ),
   );
 
   final ThemeData _darkTheme = ThemeData(
-    primaryColor: Colors.blue[700],
-    colorScheme: ColorScheme.dark(
-      primary: Colors.blue[700]!,
-      secondary: Colors.lightBlue,
-      background: const Color(0xFF121212),
-      surface: const Color(0xFF1E1E1E),
+    primaryColor: const Color(0xFF3B82F6),
+    colorScheme: const ColorScheme.dark(
+      primary: Color(0xFF3B82F6),
+      secondary: Color(0xFF6366F1),
+      background: Color(0xFF0F172A),
+      surface: Color(0xFF1E293B),
     ),
-    scaffoldBackgroundColor: const Color(0xFF121212),
+    scaffoldBackgroundColor: const Color(0xFF0F172A),
     appBarTheme: const AppBarTheme(
-      color: Color(0xFF1E1E1E),
+      color: Color(0xFF1E293B),
       elevation: 0,
       iconTheme: IconThemeData(color: Colors.white),
       titleTextStyle: TextStyle(
@@ -101,12 +103,12 @@ class ThemeProvider with ChangeNotifier {
         fontWeight: FontWeight.bold,
       ),
     ),
-    // Đã đổi CardTheme thành CardThemeData
     cardTheme: CardThemeData(
-      color: const Color(0xFF2C2C2C),
+      color: const Color(0xFF1E293B),
       elevation: 4,
+      shadowColor: Colors.black.withOpacity(0.2),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
       ),
     ),
     fontFamily: 'Roboto',
@@ -123,30 +125,31 @@ class ThemeProvider with ChangeNotifier {
       ),
       bodyLarge: TextStyle(
         fontSize: 16,
-        color: Colors.white70,
+        color: Color(0xFFCBD5E1),
       ),
       bodyMedium: TextStyle(
         fontSize: 14,
-        color: Colors.white60,
+        color: Color(0xFF94A3B8),
       ),
     ),
     buttonTheme: ButtonThemeData(
-      buttonColor: Colors.blue[700],
+      buttonColor: const Color(0xFF3B82F6),
       textTheme: ButtonTextTheme.primary,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF334155)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: Colors.blue[700]!, width: 2),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 2),
       ),
       filled: true,
-      fillColor: const Color(0xFF2C2C2C),
+      fillColor: const Color(0xFF1E293B),
     ),
   );
 

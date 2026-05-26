@@ -125,14 +125,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     }
   }
 
-  Color _getPastelColor(int index) {
-    final colors = [
-      Colors.blue.shade50, Colors.pink.shade50, Colors.green.shade50,
-      Colors.orange.shade50, Colors.purple.shade50, Colors.teal.shade50,
-      Colors.indigo.shade50, Colors.red.shade50,
-    ];
-    return colors[index % colors.length];
-  }
+
 
   Color _getTextColor(int index) {
     final colors = [
@@ -194,17 +187,63 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+  IconData _getCategoryIcon(String key) {
+    switch (key.toLowerCase()) {
+      case 'comics':
+        return Icons.color_lens_outlined;
+      case 'new updates':
+        return Icons.fiber_new_outlined;
+      case 'trending':
+        return Icons.local_fire_department_outlined;
+      case 'completed':
+        return Icons.assignment_turned_in_outlined;
+      case 'best xianxia':
+      case 'xianxia':
+        return Icons.auto_awesome_outlined;
+      case 'best wuxia':
+      case 'wuxia':
+        return Icons.sports_martial_arts_outlined;
+      case 'best teen fiction':
+      case 'teen fiction':
+        return Icons.face_outlined;
+      case 'best romance':
+      case 'romance':
+        return Icons.favorite_border_rounded;
+      default:
+        return Icons.menu_book_outlined;
+    }
+  }
+
   Widget _buildCategoriesGrid() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Thể loại hot', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text(
+              'Thể loại hot',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : Colors.blueGrey.shade900,
+              ),
+            ),
             InkWell(
               onTap: _showAllCategoriesSheet,
-              child: const Text('Xem tất cả', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.w600, fontSize: 14)),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  'Xem tất cả',
+                  style: TextStyle(
+                    color: Theme.of(context).primaryColor,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -216,53 +255,60 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             crossAxisCount: 4,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            childAspectRatio: 0.75, // Tăng chiều cao để không bị lệch chữ
+            childAspectRatio: 0.76,
           ),
           itemCount: 8,
           itemBuilder: (context, index) {
             final cat = _categories[index];
-            final bgColor = _getPastelColor(index);
             final textColor = _getTextColor(index);
+            final iconBgColor = textColor.withOpacity(0.08);
+            final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
 
             return InkWell(
               onTap: () => _onSearch(cat.name, categoryKey: cat.searchKey),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(20),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(16),
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isDark ? Colors.white.withOpacity(0.05) : Colors.blueGrey.shade100,
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark ? Colors.black.withOpacity(0.1) : Colors.black.withOpacity(0.03),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    )
+                  ],
                 ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.6),
+                        color: iconBgColor,
                         shape: BoxShape.circle,
                       ),
-                      child: Text(
-                        cat.name.isNotEmpty ? cat.name.substring(0, 1).toUpperCase() : '?',
-                        style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 16),
+                      child: Icon(
+                        _getCategoryIcon(cat.searchKey),
+                        color: textColor,
+                        size: 22,
                       ),
                     ),
-                    const SizedBox(height: 8), // Tăng khoảng cách
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Text(
-                          cat.name,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: textColor.withOpacity(0.8),
-                              height: 1.1
-                          ),
-                        ),
+                    const SizedBox(height: 6),
+                    Text(
+                      cat.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? const Color(0xE6FFFFFF) : Colors.blueGrey.shade800,
                       ),
                     ),
                   ],
@@ -276,34 +322,53 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   void _showAllCategoriesSheet() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         height: MediaQuery.of(context).size.height * 0.85,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border.all(
+            color: isDark ? Colors.white.withOpacity(0.08) : Colors.transparent,
+            width: 1.5,
+          ),
         ),
         child: Column(
           children: [
             const SizedBox(height: 12),
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(4))),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white24 : Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Tất cả 55+ Thể loại', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text(
+                    'Tất cả 55+ Thể loại',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.blueGrey.shade900,
+                    ),
+                  ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.grey),
+                    icon: Icon(Icons.close_rounded, color: isDark ? Colors.white38 : Colors.grey),
                     onPressed: () => Navigator.pop(context),
                   )
                 ],
               ),
             ),
-            Divider(color: Colors.grey.shade200, height: 1),
+            Divider(color: isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade200, height: 1),
             Expanded(
               child: GridView.builder(
                 padding: const EdgeInsets.all(20),
@@ -322,20 +387,45 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       Navigator.pop(context);
                       _onSearch(cat.name, categoryKey: cat.searchKey);
                     },
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(16),
                     child: Container(
                       alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey.shade200),
+                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isDark ? Colors.white.withOpacity(0.05) : Colors.blueGrey.shade100,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: isDark ? Colors.black.withOpacity(0.1) : Colors.black.withOpacity(0.02),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          )
+                        ],
                       ),
-                      child: Text(
-                        cat.name,
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.grey.shade800),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: Row(
+                        children: [
+                          Icon(
+                            _getCategoryIcon(cat.searchKey),
+                            color: Theme.of(context).primaryColor,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              cat.name,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? const Color(0xE6FFFFFF) : Colors.blueGrey.shade800,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -349,21 +439,40 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildRecommendationsSection() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const Text('Gợi ý hôm nay', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          IconButton(icon: const Icon(Icons.refresh, color: Colors.blue), onPressed: _refreshRecommendations),
-        ]),
-        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Gợi ý hôm nay',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : Colors.blueGrey.shade900,
+              ),
+            ),
+            IconButton(
+              icon: Icon(Icons.refresh_rounded, color: Theme.of(context).primaryColor),
+              onPressed: _refreshRecommendations,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         SizedBox(
-          height: 210,
+          height: 220,
           child: FutureBuilder<List<Book>>(
             future: _recommendedBooks,
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
               final books = snapshot.data ?? [];
+              if (books.isEmpty) {
+                return const Center(child: Text('Không có gợi ý hôm nay.'));
+              }
               return ListView.builder(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
@@ -378,27 +487,66 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildBookCard(Book book) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      width: 130,
+      width: 120,
       margin: const EdgeInsets.only(right: 16),
       child: InkWell(
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => BookDetailScreen(book: book))),
+        borderRadius: BorderRadius.circular(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark ? Colors.black.withOpacity(0.3) : Colors.black.withOpacity(0.12),
+                      blurRadius: 10,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
                 child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: CachedNetworkImage(
-                      imageUrl: book.thumbnail,
-                      fit: BoxFit.cover,
-                      placeholder: (c, u) => Container(color: Colors.grey[200]),
-                      errorWidget: (c, u, e) => const Icon(Icons.book),
-                    )
-                )
+                  borderRadius: BorderRadius.circular(16),
+                  child: CachedNetworkImage(
+                    imageUrl: book.thumbnail,
+                    fit: BoxFit.cover,
+                    placeholder: (c, u) => Container(
+                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                    ),
+                    errorWidget: (c, u, e) => Container(
+                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                      child: const Icon(Icons.book_rounded, color: Colors.grey),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
-            Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Text(
+              book.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: isDark ? const Color(0xE6FFFFFF) : const Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              book.authors.isNotEmpty ? book.authors.first : 'Đang cập nhật',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+              ),
+            ),
           ],
         ),
       ),

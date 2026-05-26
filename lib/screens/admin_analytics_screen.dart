@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -7,13 +8,15 @@ import '../services/auth_service.dart';
 import '../models/user_model.dart';
 import '../models/stat_item.dart';
 import '../widgets/loading_indicator.dart';
+import '../utils/theme_provider.dart';
+
 
 class AdminAnalyticsScreen extends StatefulWidget {
   @override
   _AdminAnalyticsScreenState createState() => _AdminAnalyticsScreenState();
 }
 
-class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
+class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with SingleTickerProviderStateMixin {
   final AdminService _adminService = AdminService();
   UserModel? _selectedUser;
   List<UserModel> _allUsers = [];
@@ -26,18 +29,17 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
   bool _isLoadingUserSpecific = false;
   bool _isAdmin = false;
 
-  // ĐÃ THÊM: Biến lưu trữ vị trí ngón tay chạm trên biểu đồ tròn
   int _touchedSearchIndex = -1;
   int _touchedBookIndex = -1;
 
   final List<Color> _chartColors = [
-    const Color(0xFF6C63FF), // Tím nhạt
-    const Color(0xFFFF6584), // Hồng
-    const Color(0xFF38B2AC), // Xanh lơ
-    const Color(0xFFFFB020), // Vàng cam
-    const Color(0xFF00C49F), // Xanh lá
-    const Color(0xFFFF8042), // Cam đậm
-    const Color(0xFF8884d8), // Tím pastel
+    const Color(0xFF6366F1), // Indigo
+    const Color(0xFF3B82F6), // Blue
+    const Color(0xFFEC4899), // Pink
+    const Color(0xFF14B8A6), // Teal
+    const Color(0xFFF59E0B), // Amber
+    const Color(0xFF8B5CF6), // Purple
+    const Color(0xFFEF4444), // Red
   ];
 
   @override
@@ -117,7 +119,6 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     return counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   }
 
-  // ĐÃ SỬA: Thêm tham số touchedIndex để biết miếng nào đang bị chạm
   List<PieChartSectionData> _buildPieSections(List<MapEntry<String, int>> sortedData, int touchedIndex) {
     if (sortedData.isEmpty) return [];
     double total = sortedData.fold(0, (sum, e) => sum + e.value);
@@ -127,10 +128,9 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
       final data = entry.value;
       final pct = (data.value / total) * 100;
 
-      // Xử lý logic khi chạm
       final isTouched = index == touchedIndex;
       final fontSize = isTouched ? 16.0 : 12.0;
-      final radius = isTouched ? 60.0 : 50.0;
+      final radius = isTouched ? 62.0 : 52.0;
       final titleText = isTouched ? '${data.value} lượt' : '${pct.toStringAsFixed(0)}%';
 
       return PieChartSectionData(
@@ -145,8 +145,8 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
 
   Widget _buildLegend(List<MapEntry<String, int>> sortedData) {
     return Wrap(
-      spacing: 16,
-      runSpacing: 12,
+      spacing: 12,
+      runSpacing: 10,
       alignment: WrapAlignment.center,
       children: sortedData.take(5).toList().asMap().entries.map((entry) {
         final index = entry.key;
@@ -155,11 +155,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 14,
-              height: 14,
+              width: 12,
+              height: 12,
               decoration: BoxDecoration(color: _getColor(index), shape: BoxShape.circle),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Text(
               label.length > 20 ? '${label.substring(0, 20)}...' : label,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -170,7 +170,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     );
   }
 
-  List<BarChartGroupData> _getOverallKeywordsBarChartData() {
+  List<BarChartGroupData> _getOverallKeywordsBarChartData(bool isDark) {
     final top5 = _overallMostFrequentKeywords.toList()..sort((a, b) => b.count.compareTo(a.count));
     double maxVal = top5.isNotEmpty ? top5.first.count.toDouble() : 10;
 
@@ -182,11 +182,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
             toY: e.value.count.toDouble(),
             color: _getColor(e.key),
             width: 32,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
             backDrawRodData: BackgroundBarChartRodData(
               show: true,
               toY: maxVal * 1.2,
-              color: Colors.grey.withOpacity(0.1),
+              color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.03),
             ),
           ),
         ],
@@ -194,7 +194,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     }).toList();
   }
 
-  List<BarChartGroupData> _getOverallFavoriteBooksBarChartData() {
+  List<BarChartGroupData> _getOverallFavoriteBooksBarChartData(bool isDark) {
     final top5 = _overallMostFavoriteBooks.toList()..sort((a, b) => b.count.compareTo(a.count));
     double maxVal = top5.isNotEmpty ? top5.first.count.toDouble() : 10;
 
@@ -206,11 +206,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
             toY: e.value.count.toDouble(),
             color: _getColor(e.key),
             width: 32,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
             backDrawRodData: BackgroundBarChartRodData(
               show: true,
               toY: maxVal * 1.2,
-              color: Colors.grey.withOpacity(0.1),
+              color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.03),
             ),
           ),
         ],
@@ -220,18 +220,120 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = Provider.of<ThemeProvider>(context);
+    final isDarkMode = themeProvider.isDarkMode;
+    final theme = Theme.of(context);
+
     if (!_isAdmin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Truy cập từ chối')),
-        body: const Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.security, size: 64, color: Colors.redAccent),
-              SizedBox(height: 16),
-              Text('Bạn không có quyền quản trị viên', style: TextStyle(fontSize: 18)),
-            ],
+        backgroundColor: theme.scaffoldBackgroundColor,
+        appBar: AppBar(
+          title: const Text('Truy cập từ chối', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+          centerTitle: true,
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          flexibleSpace: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: isDarkMode 
+                  ? [const Color(0xFF0F172A), const Color(0xFF1E293B)] 
+                  : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
           ),
+        ),
+        body: Stack(
+          children: [
+            _buildAmbientBackground(context, isDarkMode),
+            Center(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(32),
+                        decoration: BoxDecoration(
+                          color: isDarkMode ? const Color(0xFF1E293B).withOpacity(0.7) : Colors.white.withOpacity(0.85),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: isDarkMode ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
+                            width: 1.5,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(isDarkMode ? 0.2 : 0.05),
+                              blurRadius: 20,
+                              offset: const Offset(0, 10),
+                            )
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: Colors.redAccent.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.redAccent.withOpacity(0.2),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.security_rounded,
+                                size: 56,
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              'Từ Chối Truy Cập',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Bạn không có quyền quản trị viên để xem màn hình thống kê này.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: isDarkMode ? Colors.white70 : const Color(0xFF475569),
+                                height: 1.5,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 32),
+                            ElevatedButton.icon(
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 18),
+                              label: const Text('Quay lại', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                              style: ElevatedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                backgroundColor: isDarkMode ? const Color(0xFF3B82F6) : theme.primaryColor,
+                                elevation: 4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -242,153 +344,272 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
         ? _overallMostFavoriteBooks.first.count.toDouble() * 1.4 : 10;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Bảng Phân Tích', style: TextStyle(fontWeight: FontWeight.bold)),
-        elevation: 0,
-        centerTitle: true,
-      ),
-      body: _isLoadingOverall
-          ? const Center(child: LoadingIndicator())
-          : RefreshIndicator(
-        onRefresh: _fetchAllUsersAndOverallAnalytics,
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildSectionTitle('Tổng Quan Hệ Thống'),
-              const SizedBox(height: 16),
-
-              // --- TỪ KHÓA TÌM KIẾM ---
-              _buildChartCard(
-                title: 'Top 5 Từ Khóa Tìm Kiếm',
-                icon: Icons.search_rounded,
-                isEmpty: _overallMostFrequentKeywords.isEmpty,
-                chartWidget: BarChart(
-                  BarChartData(
-                    maxY: keywordMaxY,
-                    barTouchData: BarTouchData(
-                      touchTooltipData: BarTouchTooltipData(
-                        fitInsideHorizontally: true,
-                        fitInsideVertically: true,
-                        getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                          return BarTooltipItem(
-                            '${rod.toY.toInt()} lượt',
-                            const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                          );
-                        },
-                      ),
-                    ),
-                    barGroups: _getOverallKeywordsBarChartData(),
-                    borderData: FlBorderData(show: false),
-                    gridData: FlGridData(show: false),
-                    titlesData: const FlTitlesData(show: false),
-                  ),
-                ),
-                legendWidget: _buildLegend(_statItemsToMapEntries(_overallMostFrequentKeywords)),
-              ),
-              const SizedBox(height: 24),
-
-              // --- SÁCH YÊU THÍCH ---
-              _buildChartCard(
-                title: 'Top 5 Sách Yêu Thích',
-                icon: Icons.favorite_rounded,
-                isEmpty: _overallMostFavoriteBooks.isEmpty,
-                chartWidget: BarChart(
-                  BarChartData(
-                    maxY: bookMaxY,
-                    barTouchData: BarTouchData(
-                      touchTooltipData: BarTouchTooltipData(
-                        fitInsideHorizontally: true,
-                        fitInsideVertically: true,
-                        getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                          return BarTooltipItem(
-                            '${rod.toY.toInt()} lượt',
-                            const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                          );
-                        },
-                      ),
-                    ),
-                    barGroups: _getOverallFavoriteBooksBarChartData(),
-                    borderData: FlBorderData(show: false),
-                    gridData: FlGridData(show: false),
-                    titlesData: const FlTitlesData(show: false),
-                  ),
-                ),
-                legendWidget: _buildLegend(_statItemsToMapEntries(_overallMostFavoriteBooks)),
-              ),
-
-              const SizedBox(height: 32),
-              const Divider(height: 1, thickness: 1),
-              const SizedBox(height: 32),
-
-              // --- PHÂN TÍCH THEO USER ---
-              _buildSectionTitle('Phân Tích Người Dùng'),
-              const SizedBox(height: 16),
-
-              Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey.withOpacity(0.2)),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<UserModel>(
-                    value: _selectedUser,
-                    hint: const Text('Tra cứu theo người dùng...'),
-                    isExpanded: true,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                    onChanged: (UserModel? newValue) {
-                      if (newValue != null) _fetchUserSpecificAnalytics(newValue);
-                    },
-                    items: _allUsers.map((UserModel user) {
-                      return DropdownMenuItem<UserModel>(
-                        value: user,
-                        child: Text(user.displayName ?? user.email,
-                            style: const TextStyle(fontWeight: FontWeight.w500)),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              if (_selectedUser != null)
-                _isLoadingUserSpecific
-                    ? const Center(child: LoadingIndicator())
-                    : _buildUserSpecificView(),
-            ],
+        title: const Text(
+          'Thống Kê Analytics',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+            color: Colors.white,
           ),
+        ),
+        centerTitle: true,
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        flexibleSpace: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: isDarkMode 
+                ? [const Color(0xFF0F172A), const Color(0xFF1E293B)] 
+                : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+        ),
+      ),
+      body: Stack(
+        children: [
+          _buildAmbientBackground(context, isDarkMode),
+          _isLoadingOverall
+              ? const Center(child: LoadingIndicator())
+              : RefreshIndicator(
+            onRefresh: _fetchAllUsersAndOverallAnalytics,
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 20.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildSectionTitle('Tổng Quan Hệ Thống', isDarkMode),
+                  const SizedBox(height: 16),
+
+                  // --- TỪ KHÓA TÌM KIẾM ---
+                  _buildChartCard(
+                    title: 'Top 5 Từ Khóa Tìm Kiếm',
+                    icon: Icons.search_rounded,
+                    isEmpty: _overallMostFrequentKeywords.isEmpty,
+                    isDarkMode: isDarkMode,
+                    chartWidget: BarChart(
+                      BarChartData(
+                        maxY: keywordMaxY,
+                        barTouchData: BarTouchData(
+                          touchTooltipData: BarTouchTooltipData(
+                            fitInsideHorizontally: true,
+                            fitInsideVertically: true,
+                            getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                              return BarTooltipItem(
+                                '${rod.toY.toInt()} lượt',
+                                const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                              );
+                            },
+                          ),
+                        ),
+                        barGroups: _getOverallKeywordsBarChartData(isDarkMode),
+                        borderData: FlBorderData(show: false),
+                        gridData: FlGridData(show: false),
+                        titlesData: const FlTitlesData(show: false),
+                      ),
+                    ),
+                    legendWidget: _buildLegend(_statItemsToMapEntries(_overallMostFrequentKeywords)),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // --- SÁCH YÊU THÍCH ---
+                  _buildChartCard(
+                    title: 'Top 5 Sách Yêu Thích',
+                    icon: Icons.favorite_rounded,
+                    isEmpty: _overallMostFavoriteBooks.isEmpty,
+                    isDarkMode: isDarkMode,
+                    chartWidget: BarChart(
+                      BarChartData(
+                        maxY: bookMaxY,
+                        barTouchData: BarTouchData(
+                          touchTooltipData: BarTouchTooltipData(
+                            fitInsideHorizontally: true,
+                            fitInsideVertically: true,
+                            getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                              return BarTooltipItem(
+                                '${rod.toY.toInt()} lượt',
+                                const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                              );
+                            },
+                          ),
+                        ),
+                        barGroups: _getOverallFavoriteBooksBarChartData(isDarkMode),
+                        borderData: FlBorderData(show: false),
+                        gridData: FlGridData(show: false),
+                        titlesData: const FlTitlesData(show: false),
+                      ),
+                    ),
+                    legendWidget: _buildLegend(_statItemsToMapEntries(_overallMostFavoriteBooks)),
+                  ),
+
+                  const SizedBox(height: 32),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                    child: Divider(
+                      height: 1, 
+                      thickness: 1, 
+                      color: isDarkMode ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // --- PHÂN TÍCH THEO USER ---
+                  _buildSectionTitle('Phân Tích Người Dùng', isDarkMode),
+                  const SizedBox(height: 16),
+
+                  Container(
+                    decoration: BoxDecoration(
+                      color: isDarkMode ? const Color(0xFF1E293B) : Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isDarkMode ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: isDarkMode ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.03),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<UserModel>(
+                        value: _selectedUser,
+                        hint: Row(
+                          children: [
+                            Icon(Icons.person_search_rounded, color: isDarkMode ? Colors.white38 : const Color(0xFF94A3B8), size: 20),
+                            const SizedBox(width: 10),
+                            const Text('Tra cứu theo người dùng...'),
+                          ],
+                        ),
+                        isExpanded: true,
+                        icon: Icon(Icons.keyboard_arrow_down_rounded, color: isDarkMode ? Colors.white60 : const Color(0xFF64748B)),
+                        dropdownColor: isDarkMode ? const Color(0xFF1E293B) : Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        onChanged: (UserModel? newValue) {
+                          if (newValue != null) _fetchUserSpecificAnalytics(newValue);
+                        },
+                        items: _allUsers.map((UserModel user) {
+                          return DropdownMenuItem<UserModel>(
+                            value: user,
+                            child: Text(
+                              user.displayName?.isNotEmpty == true ? user.displayName! : user.email,
+                              style: const TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  if (_selectedUser != null)
+                    _isLoadingUserSpecific
+                        ? const Center(child: LoadingIndicator())
+                        : _buildUserSpecificView(isDarkMode, theme),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAmbientBackground(BuildContext context, bool isDark) {
+    return Stack(
+      children: [
+        Positioned(
+          top: -120,
+          left: -120,
+          width: 320,
+          height: 320,
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  isDark
+                      ? const Color(0xFF6366F1).withOpacity(0.08)
+                      : const Color(0xFF3B82F6).withOpacity(0.05),
+                  isDark
+                      ? const Color(0xFF6366F1).withOpacity(0.005)
+                      : const Color(0xFF3B82F6).withOpacity(0.005),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: -150,
+          right: -150,
+          width: 380,
+          height: 380,
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  isDark
+                      ? const Color(0xFFEC4899).withOpacity(0.06)
+                      : const Color(0xFF818CF8).withOpacity(0.03),
+                  isDark
+                      ? const Color(0xFFEC4899).withOpacity(0.005)
+                      : const Color(0xFF818CF8).withOpacity(0.005),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionTitle(String title, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 18, 
+          fontWeight: FontWeight.bold, 
+          letterSpacing: 0.5,
+          color: isDark ? Colors.white : const Color(0xFF0F172A),
         ),
       ),
     );
   }
 
-  // --- UI HELPER WIDGETS ---
-
-  Widget _buildSectionTitle(String title) {
-    return Text(
-      title,
-      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 0.5),
-    );
-  }
-
-  Widget _buildChartCard({required String title, required IconData icon, required bool isEmpty, required Widget chartWidget, Widget? legendWidget}) {
+  Widget _buildChartCard({
+    required String title, 
+    required IconData icon, 
+    required bool isEmpty, 
+    required bool isDarkMode,
+    required Widget chartWidget, 
+    Widget? legendWidget,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+        color: isDarkMode ? const Color(0xFF1E293B) : Colors.white,
         borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isDarkMode ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: isDarkMode ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -398,12 +619,33 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Theme.of(context).primaryColor.withOpacity(0.1), shape: BoxShape.circle),
-                child: Icon(icon, color: Theme.of(context).primaryColor, size: 20),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: isDarkMode
+                        ? [const Color(0xFF6366F1).withOpacity(0.15), const Color(0xFF3B82F6).withOpacity(0.15)]
+                        : [const Color(0xFF4F46E5).withOpacity(0.08), const Color(0xFF2563EB).withOpacity(0.08)],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: (isDarkMode ? const Color(0xFF6366F1) : const Color(0xFF2563EB)).withOpacity(0.2),
+                  ),
+                ),
+                child: Icon(
+                  icon, 
+                  color: isDarkMode ? const Color(0xFF818CF8) : const Color(0xFF2563EB), 
+                  size: 20,
+                ),
               ),
-              const SizedBox(width: 12),
-              Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(width: 14),
+              Text(
+                title, 
+                style: TextStyle(
+                  fontSize: 16, 
+                  fontWeight: FontWeight.bold,
+                  color: isDarkMode ? Colors.white : const Color(0xFF0F172A),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 24),
@@ -438,7 +680,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     );
   }
 
-  Widget _buildUserSpecificView() {
+  Widget _buildUserSpecificView(bool isDark, ThemeData theme) {
     final searchData = _getSortedSearchHistory();
     final bookData = _getSortedFavoriteBooks();
 
@@ -449,20 +691,35 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Theme.of(context).primaryColor, Theme.of(context).primaryColor.withOpacity(0.8)],
+              colors: isDark
+                  ? [const Color(0xFF4F46E5), const Color(0xFF7C3AED)]
+                  : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: (isDark ? const Color(0xFF4F46E5) : const Color(0xFF2563EB)).withOpacity(0.3),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: Colors.white,
-                child: Text(
-                  (_selectedUser!.displayName ?? _selectedUser!.email)[0].toUpperCase(),
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor),
+              Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white.withOpacity(0.3), width: 1.5),
+                ),
+                child: CircleAvatar(
+                  radius: 30,
+                  backgroundColor: Colors.white.withOpacity(0.2),
+                  child: Text(
+                    (_selectedUser!.displayName ?? _selectedUser!.email)[0].toUpperCase(),
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
                 ),
               ),
               const SizedBox(width: 16),
@@ -470,14 +727,34 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_selectedUser!.displayName ?? 'Người dùng', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                    Text(
+                      _selectedUser!.displayName ?? 'Người dùng', 
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
                     const SizedBox(height: 4),
-                    Text(_selectedUser!.email, style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14)),
-                    const SizedBox(height: 8),
+                    Text(
+                      _selectedUser!.email, 
+                      style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14),
+                    ),
+                    const SizedBox(height: 10),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
-                      child: Text('Online: ${_formatDateTime(_selectedUser!.lastSignInTime)}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.15), 
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white.withOpacity(0.2), width: 0.5),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.access_time_rounded, size: 12, color: Colors.white70),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Online: ${_formatDateTime(_selectedUser!.lastSignInTime)}', 
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
                     )
                   ],
                 ),
@@ -487,11 +764,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
         ),
         const SizedBox(height: 24),
 
-        // --- ĐÃ SỬA: Thêm pieTouchData cho biểu đồ tìm kiếm ---
         _buildChartCard(
           title: 'Tỉ trọng Tìm kiếm',
           icon: Icons.pie_chart_rounded,
           isEmpty: searchData.isEmpty,
+          isDarkMode: isDark,
           chartWidget: PieChart(
             PieChartData(
               pieTouchData: PieTouchData(
@@ -507,7 +784,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                   });
                 },
               ),
-              sections: _buildPieSections(searchData, _touchedSearchIndex), // Truyền touchedIndex vào
+              sections: _buildPieSections(searchData, _touchedSearchIndex),
               centerSpaceRadius: 40,
               sectionsSpace: 4,
             ),
@@ -516,11 +793,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
         ),
         const SizedBox(height: 24),
 
-        // --- ĐÃ SỬA: Thêm pieTouchData cho biểu đồ sách yêu thích ---
         _buildChartCard(
           title: 'Thể loại Sách Yêu Thích',
           icon: Icons.bookmark_added_rounded,
           isEmpty: bookData.isEmpty,
+          isDarkMode: isDark,
           chartWidget: PieChart(
             PieChartData(
               pieTouchData: PieTouchData(
@@ -536,7 +813,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                   });
                 },
               ),
-              sections: _buildPieSections(bookData, _touchedBookIndex), // Truyền touchedIndex vào
+              sections: _buildPieSections(bookData, _touchedBookIndex),
               centerSpaceRadius: 40,
               sectionsSpace: 4,
             ),

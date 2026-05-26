@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/book.dart';
 import '../utils/constants.dart';
 
@@ -7,6 +8,26 @@ class GoogleBooksApi {
   final String baseUrl = Constants.googleBooksBaseUrl;
   final int maxResults = Constants.maxResults;
   final Duration requestTimeout = const Duration(seconds: 8);
+
+  static String? _apiKeyCache;
+
+  Future<String?> _getApiKey() async {
+    if (_apiKeyCache != null) return _apiKeyCache;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('configs')
+          .doc('google_books')
+          .get()
+          .timeout(const Duration(seconds: 2));
+      if (doc.exists && doc.data() != null) {
+        _apiKeyCache = doc.data()?['api_key'] as String?;
+        return _apiKeyCache;
+      }
+    } catch (e) {
+      // Ignore and fallback
+    }
+    return Constants.googleBooksApiKey;
+  }
 
   /// [startIndex]: offset Google Books API (0-based). [maxResults]: tối đa 40 mỗi request.
   Future<List<Book>> searchBooks(
@@ -20,7 +41,9 @@ class GoogleBooksApi {
 
     final int count = (maxResults ?? this.maxResults).clamp(1, 40);
     final encodedQuery = Uri.encodeComponent(query);
-    final url = '$baseUrl?q=$encodedQuery&startIndex=$startIndex&maxResults=$count';
+    final apiKey = await _getApiKey();
+    final url = '$baseUrl?q=$encodedQuery&startIndex=$startIndex&maxResults=$count' +
+        (apiKey != null && apiKey.isNotEmpty ? '&key=$apiKey' : '');
 
     try {
       final response = await http.get(Uri.parse(url)).timeout(requestTimeout);
@@ -43,7 +66,9 @@ class GoogleBooksApi {
   }
 
   Future<Book> getBookDetails(String bookId) async {
-    final url = '$baseUrl/$bookId';
+    final apiKey = await _getApiKey();
+    final url = '$baseUrl/$bookId' +
+        (apiKey != null && apiKey.isNotEmpty ? '?key=$apiKey' : '');
 
     try {
       final response = await http.get(Uri.parse(url)).timeout(requestTimeout);

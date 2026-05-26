@@ -3,7 +3,7 @@ import 'package:html/parser.dart' as parser;
 import '../models/book.dart';
 
 class TruyenFullScraper {
-  final String baseUrl = 'https://truyenfull.vision';
+  final String baseUrl = 'https://truyenfullmoi.com';
   final Duration requestTimeout = const Duration(seconds: 8);
 
   final Map<String, String> headers = {
@@ -31,16 +31,151 @@ class TruyenFullScraper {
     bool fetchDetails = false,
     int page = 1,
     bool isGenre = false,
+    String? categorySearchKey,
   }) async {
     final List<Book> books = [];
 
     try {
       String searchUrl;
       if (isGenre) {
-        String slug = _toSlug(query);
+        String path = '';
+        if (categorySearchKey != null) {
+          switch (categorySearchKey.toLowerCase()) {
+            case 'new updates':
+              path = 'danh-sach/truyen-moi';
+              break;
+            case 'trending':
+            case 'popular novels':
+              path = 'danh-sach/truyen-hot';
+              break;
+            case 'completed':
+              path = 'danh-sach/truyen-full';
+              break;
+            case 'comics':
+              path = 'the-loai/truyen-tranh';
+              break;
+            case 'best xianxia':
+            case 'xianxia':
+              path = 'the-loai/tien-hiep';
+              break;
+            case 'best wuxia':
+            case 'wuxia':
+              path = 'the-loai/kiem-hiep';
+              break;
+            case 'best teen fiction':
+            case 'teen fiction':
+              path = 'the-loai/truyen-teen';
+              break;
+            case 'best romance':
+            case 'romance':
+            case 'sad romance':
+            case 'sweet romance':
+            case 'romance comedy':
+              path = 'the-loai/ngon-tinh';
+              break;
+            case 'best bl':
+            case 'bl comedy':
+            case 'bl romance':
+              path = 'the-loai/dam-my';
+              break;
+            case 'officialdom':
+              path = 'the-loai/quan-truong';
+              break;
+            case 'gaming':
+              path = 'the-loai/vong-du';
+              break;
+            case 'science fiction':
+              path = 'the-loai/khoa-huyen';
+              break;
+            case 'litrpg':
+              path = 'the-loai/he-thong';
+              break;
+            case 'high fantasy':
+              path = 'the-loai/huyen-huyen';
+              break;
+            case 'isekai':
+            case 'reincarnation':
+              path = 'the-loai/xuyen-khong';
+              break;
+            case 'fast travel':
+              path = 'the-loai/xuyen-nhanh';
+              break;
+            case 'rebirth':
+              path = 'the-loai/trong-sinh';
+              break;
+            case 'mystery':
+              path = 'the-loai/trinh-tham';
+              break;
+            case 'adventure':
+              path = 'the-loai/tham-hiem';
+              break;
+            case 'ghost story':
+              path = 'the-loai/linh-di';
+              break;
+            case 'angst':
+              path = 'the-loai/nguoc';
+              break;
+            case 'sweet love':
+              path = 'the-loai/sung';
+              break;
+            case 'palace conflict':
+              path = 'the-loai/cung-dau';
+              break;
+            case 'strong female lead':
+              path = 'the-loai/nu-cuong';
+              break;
+            case 'family conflict':
+              path = 'the-loai/gia-dau';
+              break;
+            case 'eastern':
+              path = 'the-loai/dong-phuong';
+              break;
+            case 'urban':
+              path = 'the-loai/do-thi';
+              break;
+            case 'gl romance':
+              path = 'the-loai/bach-hop';
+              break;
+            case 'humor':
+              path = 'the-loai/hai-huoc';
+              break;
+            case 'farming life':
+              path = 'the-loai/dien-van';
+              break;
+            case 'ancient':
+              path = 'the-loai/co-dai';
+              break;
+            case 'apocalypse':
+              path = 'the-loai/mat-the';
+              break;
+            case 'western':
+              path = 'the-loai/phuong-tay';
+              break;
+            case 'supporting lead':
+              path = 'the-loai/nu-phy';
+              break;
+            case 'vietnamese':
+              path = 'the-loai/viet-nam';
+              break;
+            case 'flash fiction':
+              path = 'the-loai/doan-van';
+              break;
+            case 'short stories':
+              path = 'the-loai/truyen-ngan';
+              break;
+            case 'general':
+              path = 'the-loai/khac';
+              break;
+            default:
+              path = 'the-loai/${_toSlug(query)}';
+          }
+        } else {
+          path = 'the-loai/${_toSlug(query)}';
+        }
+
         searchUrl = page <= 1
-            ? '$baseUrl/the-loai/$slug/'
-            : '$baseUrl/the-loai/$slug/trang-$page/';
+            ? '$baseUrl/$path/'
+            : '$baseUrl/$path/trang-$page/';
       } else {
         // Sử dụng encodeQueryComponent để có dấu "+" thay vì %20 cho khoảng trắng
         final String tukhoa = Uri.encodeQueryComponent(query);
@@ -62,7 +197,9 @@ class TruyenFullScraper {
 
         for (int i = 0; i < limit; i++) {
           var element = bookElements[i];
-          var titleElement = element.querySelector('.truyen-title a');
+          var titleElement = element.querySelector('h3[itemprop="name"] a') ?? 
+              element.querySelector('h3 a') ?? 
+              element.querySelector('.truyen-title a');
           String title = titleElement?.text.trim() ?? 'Không có tiêu đề';
           String detailUrl = titleElement?.attributes['href'] ?? '';
           
@@ -74,10 +211,15 @@ class TruyenFullScraper {
               coverElement?.attributes['data-src'] ??
               coverElement?.attributes['src'] ?? '';
 
-          var genreElement = element.querySelector('.cate');
+          var genreElement = element.querySelector('.col-cat') ?? element.querySelector('.cate');
           List<String> currentCategories = [];
           if (genreElement != null) {
-              currentCategories = genreElement.text.split(',').map((e) => e.trim()).toList();
+              var catElements = genreElement.querySelectorAll('a');
+              if (catElements.isNotEmpty) {
+                currentCategories = catElements.map((e) => e.text.trim()).toList();
+              } else {
+                currentCategories = genreElement.text.split(',').map((e) => e.trim()).toList();
+              }
           }
           if (currentCategories.isEmpty) currentCategories = [isGenre ? query : 'Truyện Chữ'];
 
@@ -130,6 +272,13 @@ class TruyenFullScraper {
       final response = await http.get(Uri.parse(url), headers: headers).timeout(requestTimeout);
       if (response.statusCode == 200) {
         var doc = parser.parse(response.body);
+
+        var authorElement = doc.querySelector('.info a[itemprop="author"]') ?? doc.querySelector('.info a[href*="/tac-gia/"]');
+        String detailedAuthor = authorElement?.text.trim() ?? author;
+
+        var coverElement = doc.querySelector('.books .book img') ?? doc.querySelector('.info-holder .book img');
+        String detailedCoverUrl = coverElement?.attributes['src'] ?? coverUrl;
+
         var genreElements = doc.querySelectorAll('.info a[itemprop="genre"]');
         List<String> categories = genreElements.map((e) => e.text.trim()).toList();
         if (categories.isEmpty) categories = ['Truyện Chữ'];
@@ -156,9 +305,9 @@ class TruyenFullScraper {
         return Book(
           id: 'tf_${Uri.parse(url).pathSegments.join('_')}',
           title: title,
-          authors: [author],
+          authors: [detailedAuthor],
           description: description,
-          thumbnail: coverUrl,
+          thumbnail: detailedCoverUrl,
           previewLink: url,
           rating: rating,
           pageCount: 0,
