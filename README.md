@@ -1,4 +1,4 @@
-# 📚 Tìm Kiếm Sách (Book Search App) - Ultimate Edition v0.3.1
+# 📚 Tìm Kiếm Sách (Book Search App) - v0.3.1
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.2-blue.svg)](https://flutter.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Powered-orange.svg)](https://firebase.google.com/)
@@ -11,9 +11,9 @@
 
 ## 🎥 Video Demo & Preview
 
-⚡ Hiện tại ứng dụng đã cập nhật lên phiên bản mới và đã thêm/cải thiện đáng kể chức năng và giao diện, video demo cho phiên bản mới sẽ sớm được cập nhật
+Bạn có thể xem các video giới thiệu về ứng dụng tại đây:
 
-Bạn có thể xem video giới thiệu tại đây:
+👉 **[Xem Video Demo v0.3.1 trên YouTube (Mới nhất)](https://youtu.be/iMgwpAT4PKs)**
 
 👉 **[Xem Video Demo v0.0.1 trên YouTube](https://youtu.be/s3EeOYbCrl0?si=GE2SGLBO_agpzHvt)**
 
