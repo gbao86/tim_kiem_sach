@@ -2,10 +2,25 @@
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.2-blue.svg)](https://flutter.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Powered-orange.svg)](https://firebase.google.com/)
-[![Version](https://img.shields.io/badge/Version-0.4.0-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-0.4.0-green.svg)](https://github.com/gbao86/tim_kiem_sach/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-Android%20APK-C85A32?style=flat&logo=android&logoColor=white)](https://github.com/gbao86/tim_kiem_sach/releases/latest)
 
 
 **Tìm Kiếm Sách** là một ứng dụng di động đa nền tảng mạnh mẽ, kết hợp giữa hệ sinh thái **Flutter** và **Firebase**. Ứng dụng mang đến trải nghiệm đọc sách "tất cả trong một" nhờ khả năng tổng hợp dữ liệu từ các nguồn lớn cùng hệ thống lọc thể loại thông minh.
+
+---
+
+## 📲 Tải Ứng Dụng (Android)
+
+[![Tải phiên bản mới nhất](https://img.shields.io/badge/Tải%20v0.4.0%20trên%20GitHub%20Releases-C85A32?style=for-the-badge&logo=github&logoColor=white)](https://github.com/gbao86/tim_kiem_sach/releases/latest)
+
+| Phiên bản APK | Phù hợp với thiết bị | Liên kết tải |
+| :--- | :--- | :--- |
+| **arm64-v8a** *(Khuyên dùng)* | Đa số điện thoại Android 64-bit hiện nay (nhẹ nhất) | [Tải `TimKiemSach_v0.4.0_arm64-v8a.apk`](https://github.com/gbao86/tim_kiem_sach/releases/download/v0.4.0/TimKiemSach_v0.4.0_arm64-v8a.apk) |
+| **armeabi-v7a** | Điện thoại Android 32-bit đời cũ | [Tải `TimKiemSach_v0.4.0_armeabi-v7a.apk`](https://github.com/gbao86/tim_kiem_sach/releases/download/v0.4.0/TimKiemSach_v0.4.0_armeabi-v7a.apk) |
+| **Universal** | Tương thích mọi thiết bị Android (nếu không chắc CPU máy) | [Tải `TimKiemSach_v0.4.0_universal.apk`](https://github.com/gbao86/tim_kiem_sach/releases/download/v0.4.0/TimKiemSach_v0.4.0_universal.apk) |
+
+> Xem tất cả các phiên bản và mã kiểm tra SHA-256 tại **[GitHub Releases](https://github.com/gbao86/tim_kiem_sach/releases)**.
 
 ---
 
