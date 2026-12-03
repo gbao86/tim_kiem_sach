@@ -12,142 +12,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  @override
-  Widget build(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final authService = Provider.of<AuthService>(context);
-    final isDarkMode = themeProvider.isDarkMode;
-
-    // Tránh khóa toàn bộ màn hình Cài đặt khi role đang tải hoặc offline; mặc định 'user' cho đến khi đồng bộ xong.
-    final userRole = authService.firestoreRole ?? 'user';
-
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text(
-          'Cài đặt',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
-        ),
-        centerTitle: true,
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        flexibleSpace: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: isDarkMode 
-                ? [const Color(0xFF0F172A), const Color(0xFF1E293B)] 
-                : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-      ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
-        child: Column(
-          children: [
-            // 1. Profile Header
-            _buildProfileHeader(authService, isDarkMode, userRole),
-            const SizedBox(height: 24),
-
-            // 2. Giao diện Section
-            _buildSectionTitle('GIAO DIỆN'),
-            _buildSettingsCard(children: [
-              SwitchListTile.adaptive(
-                secondary: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: (isDarkMode ? Colors.amber : Colors.blue).withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    isDarkMode ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                    color: isDarkMode ? Colors.amber[600] : Colors.blue[600],
-                    size: 22,
-                  ),
-                ),
-                title: const Text('Chế độ tối', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                subtitle: Text(isDarkMode ? 'Đang bật' : 'Đang tắt', style: const TextStyle(fontSize: 12)),
-                value: isDarkMode,
-                onChanged: (val) => themeProvider.toggleTheme(),
-                activeColor: isDarkMode ? Colors.amber[600] : Colors.blue[600],
-              ),
-            ]),
-
-            const SizedBox(height: 24),
-
-            // 3. Quản lý cá nhân Section
-            _buildSectionTitle('QUẢN LÝ CÁ NHÂN'),
-            _buildSettingsCard(children: [
-              _buildListTile(
-                icon: Icons.favorite_rounded,
-                color: Colors.redAccent,
-                title: 'Sách yêu thích',
-                onTap: () => Navigator.pushNamed(context, '/favorites'),
-              ),
-              _buildListTile(
-                icon: Icons.history_rounded,
-                color: Colors.blueAccent,
-                title: 'Lịch sử tìm kiếm',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const HistoryScreen()),
-                  );
-                },
-              ),
-              _buildListTile(
-                icon: Icons.logout_rounded,
-                color: Colors.blueGrey,
-                title: 'Đăng xuất',
-                onTap: () => _confirmSignOut(authService),
-              ),
-            ]),
-
-            // 4. Admin Section
-            if (userRole == 'admin') ...[
-              const SizedBox(height: 24),
-              _buildSectionTitle('QUẢN TRỊ HỆ THỐNG'),
-              _buildSettingsCard(
-                children: [
-                  _buildListTile(
-                    icon: Icons.group_rounded,
-                    color: Colors.indigo,
-                    title: 'Quản lý người dùng',
-                    onTap: () => Navigator.pushNamed(context, '/admin/users'),
-                  ),
-                  _buildListTile(
-                    icon: Icons.analytics_rounded,
-                    color: Colors.teal,
-                    title: 'Thống kê và biểu đồ',
-                    onTap: () => Navigator.pushNamed(context, '/admin/analytics'),
-                  ),
-                  _buildListTile(
-                    icon: Icons.notifications_active_rounded,
-                    color: Colors.orange,
-                    title: 'Gửi thông báo',
-                    onTap: () => Navigator.pushNamed(context, '/admin/notifications'),
-                  ),
-                  _buildListTile(
-                    icon: Icons.traffic_rounded,
-                    color: Colors.purple,
-                    title: 'Lưu lượng truy cập',
-                    onTap: () => Navigator.pushNamed(context, '/admin/traffic'),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 40),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // --- WIDGET HELPER ---
-
   Future<void> _confirmSignOut(AuthService authService) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -161,7 +25,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Đăng xuất'),
           ),
         ],
@@ -176,56 +43,175 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Đăng xuất thất bại: $e'), backgroundColor: Colors.redAccent),
+          SnackBar(content: Text('Đăng xuất thất bại: $e'), backgroundColor: AppColors.danger),
         );
       }
     }
   }
 
-  Widget _buildProfileHeader(AuthService auth, bool isDark, String userRole) {
+  @override
+  Widget build(BuildContext context) {
+    final themeProvider = Provider.of<ThemeProvider>(context);
+    final authService = Provider.of<AuthService>(context);
+    final isDark = themeProvider.isDarkMode;
+    final userRole = authService.firestoreRole ?? 'user';
+
+    return Scaffold(
+      backgroundColor: AppColors.bg(isDark),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Cá nhân',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary(isDark),
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Profile card
+              _buildProfileCard(authService, isDark, userRole),
+              const SizedBox(height: 24),
+
+              // Giao diện
+              _buildSectionLabel('GIAO DIỆN', isDark),
+              _buildCard(
+                isDark: isDark,
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    secondary: _iconBox(
+                      isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                      AppColors.primary(isDark),
+                      isDark,
+                    ),
+                    title: Text(
+                      'Chế độ tối',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: AppColors.textPrimary(isDark),
+                      ),
+                    ),
+                    subtitle: Text(
+                      isDark ? 'Nền tối dịu mắt khi đọc đêm' : 'Nền giấy ấm Warm Paper',
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(isDark)),
+                    ),
+                    value: isDark,
+                    activeTrackColor: AppColors.primary(isDark),
+                    onChanged: (_) => themeProvider.toggleTheme(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+
+              // Tài khoản & Tủ sách
+              _buildSectionLabel('TÀI KHOẢN', isDark),
+              _buildCard(
+                isDark: isDark,
+                children: [
+                  _buildRowTile(
+                    icon: Icons.favorite_outline_rounded,
+                    title: 'Sách yêu thích',
+                    isDark: isDark,
+                    onTap: () => Navigator.pushNamed(context, '/favorites'),
+                  ),
+                  Divider(height: 1, indent: 56, color: AppColors.border(isDark)),
+                  _buildRowTile(
+                    icon: Icons.history_rounded,
+                    title: 'Lịch sử tìm kiếm',
+                    isDark: isDark,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                    ),
+                  ),
+                  Divider(height: 1, indent: 56, color: AppColors.border(isDark)),
+                  _buildRowTile(
+                    icon: Icons.logout_rounded,
+                    title: 'Đăng xuất',
+                    isDark: isDark,
+                    accent: AppColors.danger,
+                    onTap: () => _confirmSignOut(authService),
+                  ),
+                ],
+              ),
+
+              // Quản trị viên
+              if (userRole == 'admin') ...[
+                const SizedBox(height: 22),
+                _buildSectionLabel('QUẢN TRỊ HỆ THỐNG', isDark),
+                _buildCard(
+                  isDark: isDark,
+                  children: [
+                    _buildRowTile(
+                      icon: Icons.group_outlined,
+                      title: 'Quản lý người dùng',
+                      isDark: isDark,
+                      onTap: () => Navigator.pushNamed(context, '/admin/users'),
+                    ),
+                    Divider(height: 1, indent: 56, color: AppColors.border(isDark)),
+                    _buildRowTile(
+                      icon: Icons.bar_chart_rounded,
+                      title: 'Thống kê & biểu đồ',
+                      isDark: isDark,
+                      onTap: () => Navigator.pushNamed(context, '/admin/analytics'),
+                    ),
+                    Divider(height: 1, indent: 56, color: AppColors.border(isDark)),
+                    _buildRowTile(
+                      icon: Icons.notifications_none_rounded,
+                      title: 'Gửi thông báo',
+                      isDark: isDark,
+                      onTap: () => Navigator.pushNamed(context, '/admin/notifications'),
+                    ),
+                    Divider(height: 1, indent: 56, color: AppColors.border(isDark)),
+                    _buildRowTile(
+                      icon: Icons.show_chart_rounded,
+                      title: 'Lưu lượng truy cập',
+                      isDark: isDark,
+                      onTap: () => Navigator.pushNamed(context, '/admin/traffic'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileCard(AuthService auth, bool isDark, String userRole) {
     final photoUrl = auth.user?.photoURL?.trim() ?? '';
     final hasPhoto = photoUrl.isNotEmpty;
     final rawName = auth.user?.displayName?.trim() ?? '';
-    final displayName = rawName.isNotEmpty ? rawName : 'Người dùng Jisy';
+    final displayName = rawName.isNotEmpty ? rawName : 'Người dùng';
+    final primary = AppColors.primary(isDark);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF3730A3), const Color(0xFF5B21B6)] // Indigo - Purple Dark
-              : [const Color(0xFF4F46E5), const Color(0xFF7C3AED)], // Indigo - Purple Light
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF4F46E5).withOpacity(isDark ? 0.2 : 0.25),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          )
-        ],
+        color: AppColors.surface(isDark),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border(isDark)),
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: const BoxDecoration(
-              color: Colors.white24,
-              shape: BoxShape.circle,
-            ),
-            child: CircleAvatar(
-              radius: 35,
-              backgroundColor: Colors.white24,
-              backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
-              onBackgroundImageError: hasPhoto ? (_, __) {} : null,
-              child: !hasPhoto
-                  ? const Icon(Icons.person_rounded, size: 40, color: Colors.white)
-                  : null,
-            ),
+          CircleAvatar(
+            radius: 30,
+            backgroundColor: AppColors.primarySoft(isDark),
+            backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
+            onBackgroundImageError: hasPhoto ? (_, __) {} : null,
+            child: !hasPhoto ? Icon(Icons.person_rounded, size: 30, color: primary) : null,
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,28 +220,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 0.2),
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary(isDark),
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  auth.user?.email ?? 'N/A',
+                  auth.user?.email ?? 'Chưa đăng nhập',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary(isDark)),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withOpacity(0.1)),
+                    color: userRole == 'admin'
+                        ? AppColors.primarySoft(isDark)
+                        : AppColors.surfaceAlt(isDark),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    userRole.toUpperCase(),
-                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                    userRole == 'admin' ? 'QUẢN TRỊ VIÊN' : 'THÀNH VIÊN',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                      color: userRole == 'admin' ? primary : AppColors.textSecondary(isDark),
+                    ),
                   ),
-                )
+                ),
               ],
             ),
           ),
@@ -264,63 +260,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildSectionTitle(String title) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildSectionLabel(String text, bool isDark) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 10),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 12, 
-            fontWeight: FontWeight.bold, 
-            color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-            letterSpacing: 1.2,
-          ),
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.9,
+          color: AppColors.textMuted(isDark),
         ),
       ),
     );
   }
 
-  Widget _buildSettingsCard({required List<Widget> children}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildCard({required bool isDark, required List<Widget> children}) {
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
+        color: AppColors.surface(isDark),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border(isDark)),
       ),
       child: Column(children: children),
     );
   }
 
-  Widget _buildListTile({
-    required IconData icon,
-    required Color color,
-    required String title,
-    required VoidCallback onTap
-  }) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: color, size: 22),
+  Widget _iconBox(IconData icon, Color color, bool isDark) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: color.withOpacity(isDark ? 0.16 : 0.1),
+        borderRadius: BorderRadius.circular(10),
       ),
-      title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-      trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey),
+      child: Icon(icon, size: 20, color: color),
+    );
+  }
+
+  Widget _buildRowTile({
+    required IconData icon,
+    required String title,
+    required bool isDark,
+    required VoidCallback onTap,
+    Color? accent,
+  }) {
+    final color = accent ?? AppColors.primary(isDark);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      leading: _iconBox(icon, color, isDark),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: accent ?? AppColors.textPrimary(isDark),
+        ),
+      ),
+      trailing: Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textMuted(isDark)),
       onTap: onTap,
     );
   }

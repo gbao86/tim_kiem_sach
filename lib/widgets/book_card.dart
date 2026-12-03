@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/book.dart';
+import '../utils/theme_provider.dart';
 
 class BookCard extends StatelessWidget {
   final Book book;
@@ -11,23 +12,15 @@ class BookCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = Theme.of(context).primaryColor;
-    
+    final primary = AppColors.primary(isDark);
+    final isTruyen = book.publisher == 'TruyenFull';
+
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: AppColors.surface(isDark),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppColors.border(isDark)),
       ),
       child: Material(
         color: Colors.transparent,
@@ -35,147 +28,131 @@ class BookCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.all(12.0),
+            padding: const EdgeInsets.all(12),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Book cover thumbnail
+                // Bìa sách tỷ lệ chuẩn 2:3
                 Hero(
                   tag: 'book_cover_${book.id}',
                   child: Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       boxShadow: [
                         BoxShadow(
-                          color: isDark ? Colors.black.withOpacity(0.3) : Colors.black.withOpacity(0.1),
-                          blurRadius: 6,
-                          offset: const Offset(0, 3),
+                          color: Colors.black.withOpacity(isDark ? 0.35 : 0.12),
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       child: book.thumbnail.isNotEmpty
                           ? CachedNetworkImage(
                               imageUrl: book.thumbnail,
-                              width: 64,
-                              height: 96,
+                              width: 72,
+                              height: 108,
                               fit: BoxFit.cover,
-                              placeholder: (context, url) => Container(
-                                width: 64,
-                                height: 96,
-                                color: isDark ? const Color(0xFF0F172A) : Colors.grey[100],
-                                child: const Center(
-                                  child: SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                                ),
-                              ),
-                              errorWidget: (context, url, error) => Container(
-                                width: 64,
-                                height: 96,
-                                color: isDark ? const Color(0xFF0F172A) : Colors.grey[100],
-                                child: const Icon(Icons.book_rounded, color: Colors.grey, size: 28),
-                              ),
+                              placeholder: (context, url) => _coverPlaceholder(isDark),
+                              errorWidget: (context, url, error) => _coverPlaceholder(isDark),
                             )
-                          : Container(
-                              width: 64,
-                              height: 96,
-                              color: isDark ? const Color(0xFF0F172A) : Colors.grey[100],
-                              child: const Icon(Icons.book_rounded, color: Colors.grey, size: 28),
-                            ),
+                          : _coverPlaceholder(isDark),
                     ),
                   ),
                 ),
-                const SizedBox(width: 16),
-                // Book details
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Book title
                       Text(
                         book.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                          height: 1.25,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary(isDark),
+                          height: 1.28,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      // Authors
+                      const SizedBox(height: 4),
                       Text(
-                        book.authors.isNotEmpty ? book.authors.join(', ') : 'Tác giả không rõ',
+                        book.authors.isNotEmpty ? book.authors.join(', ') : 'Không rõ tác giả',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: isDark ? Colors.white60 : const Color(0xFF475569),
+                          color: AppColors.textSecondary(isDark),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      // Wrap of metadata/tags
+                      if (book.description.trim().isNotEmpty &&
+                          book.description != 'Không có mô tả') ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          book.description.trim(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted(isDark),
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          // Source / Publisher Badge
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: primaryColor.withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: primaryColor.withOpacity(0.15),
-                              ),
+                              color: isTruyen
+                                  ? AppColors.primarySoft(isDark)
+                                  : AppColors.surfaceAlt(isDark),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              book.publisher == 'TruyenFull' ? 'Truyện Chữ' : 'Google Books',
+                              isTruyen ? 'Truyện Chữ' : 'Google Books',
                               style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: primaryColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isTruyen ? primary : AppColors.textSecondary(isDark),
                               ),
                             ),
                           ),
-                          // Rating Badge (if available)
                           if (book.rating > 0)
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.star_rounded,
-                                  size: 14,
-                                  color: Colors.amber[600],
-                                ),
+                                const Icon(Icons.star_rounded, size: 15, color: AppColors.star),
                                 const SizedBox(width: 2),
                                 Text(
                                   book.rating.toStringAsFixed(1),
                                   style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark ? Colors.white70 : const Color(0xFF334155),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary(isDark),
                                   ),
                                 ),
                               ],
+                            ),
+                          if (book.pageCount > 0)
+                            Text(
+                              '${book.pageCount} trang',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textMuted(isDark),
+                              ),
                             ),
                         ],
                       ),
                     ],
                   ),
-                ),
-                // Arrow icon
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: isDark ? Colors.white30 : const Color(0xFFCBD5E1),
-                  size: 24,
                 ),
               ],
             ),
@@ -184,5 +161,17 @@ class BookCard extends StatelessWidget {
       ),
     );
   }
-}
 
+  Widget _coverPlaceholder(bool isDark) {
+    return Container(
+      width: 72,
+      height: 108,
+      color: AppColors.surfaceAlt(isDark),
+      child: Icon(
+        Icons.menu_book_rounded,
+        color: AppColors.textMuted(isDark),
+        size: 26,
+      ),
+    );
+  }
+}

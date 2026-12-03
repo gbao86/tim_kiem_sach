@@ -1,8 +1,8 @@
-# 📚 Tìm Kiếm Sách (Book Search App) - v0.3.2
+# 📚 Tìm Kiếm Sách (Book Search App) - v0.4.0
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.2-blue.svg)](https://flutter.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Powered-orange.svg)](https://firebase.google.com/)
-[![Version](https://img.shields.io/badge/Version-0.3.2-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-0.4.0-green.svg)](#)
 
 
 **Tìm Kiếm Sách** là một ứng dụng di động đa nền tảng mạnh mẽ, kết hợp giữa hệ sinh thái **Flutter** và **Firebase**. Ứng dụng mang đến trải nghiệm đọc sách "tất cả trong một" nhờ khả năng tổng hợp dữ liệu từ các nguồn lớn cùng hệ thống lọc thể loại thông minh.
@@ -19,12 +19,13 @@ Bạn có thể xem các video giới thiệu về ứng dụng tại đây:
 
 ---
 
-## 🚀 Có gì mới ở phiên bản 0.3.2?
+## 🚀 Có gì mới ở phiên bản 0.4.0?
 
-*   **🛡️ Bảo mật & Cloud Functions**: Đồng bộ tên hàm `sendNotificationToAllUsers`, bắt buộc xác thực quyền Admin khi gửi thông báo, sửa lỗi đếm đúp & múi giờ ở `aggregateDailyTraffic` và chống trùng Doc ID tiếng Việt bằng SHA-256.
-*   **🔧 Ổn định Logic & Hiệu năng**: Sửa crash `DropdownButton`/`RangeError` ở Admin Analytics, loại bỏ `FutureBuilder`/`AnimatedBuilder` gây query lại Firestore liên tục, sửa lọc lưu lượng theo Tháng/Năm, chống tạo trùng sách yêu thích, và sửa rò rỉ listener trong `AuthService`.
-*   **🎨 Hoàn thiện UI/UX & Dark Mode**: Khắc phục lỗi AppBar và nút chuyển trang bị "tàng hình" ở Light Mode trên `BookReaderScreen`, sửa hiển thị `"Chào, null"` ở Trang chủ, nâng cao độ tương phản Dark Mode và bổ sung bộ Unit/Widget Test.
-*   **📘 Tách tài liệu đóng góp**: Chuyển toàn bộ hướng dẫn cài đặt, chạy ứng dụng và quy trình đóng góp sang [CONTRIBUTING.md](./CONTRIBUTING.md).
+*   **🎨 Redesign toàn bộ UI/UX (Warm Paper)**: Phong cách đọc sách hiện đại, nền giấy ấm (`#FAF8F5` / `#121214`), nhấn Cam đất Terracotta, Material 3 phẳng sạch và Shimmer Skeleton loading.
+*   **🧭 Điều hướng 4 Tab mới**: **Khám phá**, **Tủ sách** (gộp *Yêu thích* & *Lịch sử*), **Thể loại** (phân nhóm kèm ô lọc nhanh) và **Cá nhân**.
+*   **📖 Trình đọc sách nâng cấp**: Hỗ trợ **Immersive Mode**, 3 chế độ giấy đọc (**Sáng / Sepia / Tối**) và tăng giảm cỡ chữ trực tiếp.
+*   **📊 Clean Admin Dashboard**: Toàn bộ 4 màn hình quản trị có KPI cards, tìm nhanh người dùng và bộ lọc chip gọn gàng.
+*   **🤖 Tự động Release Android**: Tích hợp GitHub Actions tự build `.apk`/`.aab` kèm version và trích xuất release notes trực tiếp từ `CHANGELOG.md`.
 
 
 ---
@@ -85,4 +86,4 @@ Hướng dẫn cài đặt môi trường, cấu hình Firebase / Google Books A
 ## License
 Dự án này được phát hành dưới giấy phép [GNU GPL v3](LICENSE).
 ---
-> Phiên bản v0.3.2 mang đến sự ổn định vượt trội về logic, bảo mật và trải nghiệm giao diện. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!
+> Phiên bản v0.4.0 mang đến diện mạo Warm Paper hoàn toàn mới, tối ưu trải nghiệm đọc sách và tự động hóa phát hành Android. Cảm ơn bạn đã đồng hành cùng **Tìm Kiếm Sách**!

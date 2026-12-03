@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/theme_provider.dart';
 
 class CustomSearchBar extends StatelessWidget {
   final TextEditingController controller;
@@ -16,8 +17,7 @@ class CustomSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fillColor = theme.inputDecorationTheme.fillColor ?? theme.colorScheme.surface;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Padding(
       padding: padding,
@@ -28,30 +28,63 @@ class CustomSearchBar extends StatelessWidget {
             controller: controller,
             textInputAction: TextInputAction.search,
             onSubmitted: onSearch,
+            style: TextStyle(
+              fontSize: 15,
+              color: AppColors.textPrimary(isDark),
+            ),
             decoration: InputDecoration(
               hintText: hintText,
-              prefixIcon: const Icon(Icons.search_rounded),
+              hintStyle: TextStyle(
+                color: AppColors.textMuted(isDark),
+                fontSize: 14,
+              ),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: AppColors.textMuted(isDark),
+                size: 22,
+              ),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (value.text.isNotEmpty)
                     IconButton(
-                      icon: const Icon(Icons.clear_rounded),
+                      icon: Icon(
+                        Icons.clear_rounded,
+                        size: 20,
+                        color: AppColors.textMuted(isDark),
+                      ),
                       tooltip: 'Xóa',
                       onPressed: () => controller.clear(),
                     ),
-                  IconButton(
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    tooltip: 'Tìm kiếm',
-                    onPressed: () => onSearch(controller.text),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: IconButton(
+                      icon: Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 20,
+                        color: AppColors.primary(isDark),
+                      ),
+                      tooltip: 'Tìm kiếm',
+                      onPressed: () => onSearch(controller.text),
+                    ),
                   ),
                 ],
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(30),
-              ),
               filled: true,
-              fillColor: fillColor,
+              fillColor: AppColors.surface(isDark),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: AppColors.border(isDark)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: AppColors.border(isDark)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: AppColors.primary(isDark), width: 1.5),
+              ),
             ),
           );
         },

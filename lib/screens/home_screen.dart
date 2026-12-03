@@ -2,154 +2,137 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/auth_service.dart';
-import '../widgets/search_bar.dart';
-import '../models/book.dart';
 import '../api/google_books_api.dart';
+import '../models/book.dart';
+import '../utils/theme_provider.dart';
+import '../widgets/search_bar.dart';
+import '../widgets/shimmer_box.dart';
 import 'search_results_screen.dart';
 import 'book_detail_screen.dart';
 
 class CategoryItem {
   final String name;
   final String searchKey;
-  CategoryItem({required this.name, required this.searchKey});
+  final IconData icon;
+
+  const CategoryItem({
+    required this.name,
+    required this.searchKey,
+    required this.icon,
+  });
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({Key? key}) : super(key: key);
+  const HomeScreen({super.key});
 
   @override
-  _HomeScreenState createState() => _HomeScreenState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _fadeInAnimation;
+class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
+  late Future<List<Book>> _recommendedBooks;
+  late CategoryItem _currentRecCategory;
 
-  Future<List<Book>>? _recommendedBooks;
+  static const List<CategoryItem> _quickCategories = [
+    CategoryItem(name: 'Truyện Hot', searchKey: 'trending', icon: Icons.local_fire_department_outlined),
+    CategoryItem(name: 'Tiên Hiệp', searchKey: 'xianxia', icon: Icons.auto_awesome_outlined),
+    CategoryItem(name: 'Kiếm Hiệp', searchKey: 'wuxia', icon: Icons.sports_martial_arts_outlined),
+    CategoryItem(name: 'Ngôn Tình', searchKey: 'romance', icon: Icons.favorite_border_rounded),
+    CategoryItem(name: 'Huyền Huyễn', searchKey: 'fantasy', icon: Icons.auto_fix_high_outlined),
+    CategoryItem(name: 'Trinh Thám', searchKey: 'mystery', icon: Icons.search_rounded),
+    CategoryItem(name: 'Khoa Huyễn', searchKey: 'science fiction', icon: Icons.rocket_launch_outlined),
+    CategoryItem(name: 'Lịch Sử', searchKey: 'history', icon: Icons.account_balance_outlined),
+    CategoryItem(name: 'Truyện Ngắn', searchKey: 'short stories', icon: Icons.short_text_rounded),
+    CategoryItem(name: 'Truyện tranh', searchKey: 'comics', icon: Icons.palette_outlined),
+  ];
 
-  // DANH SÁCH 55+ THỂ LOẠI CHUẨN XÁC
-  final List<CategoryItem> _categories = [
-    CategoryItem(name: 'Truyện tranh', searchKey: 'comics'),
-    CategoryItem(name: 'Truyện mới cập nhật', searchKey: 'new updates'),
-    CategoryItem(name: 'Truyện Hot', searchKey: 'trending'),
-    CategoryItem(name: 'Truyện Full', searchKey: 'completed'),
-    CategoryItem(name: 'Tiên Hiệp Hay', searchKey: 'best xianxia'),
-    CategoryItem(name: 'Kiếm Hiệp Hay', searchKey: 'best wuxia'),
-    CategoryItem(name: 'Truyện Teen Hay', searchKey: 'best teen fiction'),
-    CategoryItem(name: 'Ngôn Tình Hay', searchKey: 'best romance'),
-    CategoryItem(name: 'Ngôn Tình Ngược', searchKey: 'sad romance'),
-    CategoryItem(name: 'Ngôn Tình Sủng', searchKey: 'sweet romance'),
-    CategoryItem(name: 'Ngôn Tình Hài', searchKey: 'romance comedy'),
-    CategoryItem(name: 'Đam Mỹ Hài', searchKey: 'bl comedy'),
-    CategoryItem(name: 'Đam Mỹ Hay', searchKey: 'best bl'),
-    CategoryItem(name: 'Truyện Hay', searchKey: 'popular novels'),
-    CategoryItem(name: 'Tiên Hiệp', searchKey: 'xianxia'),
-    CategoryItem(name: 'Kiếm Hiệp', searchKey: 'wuxia'),
-    CategoryItem(name: 'Ngôn Tình', searchKey: 'romance'),
-    CategoryItem(name: 'Đam Mỹ', searchKey: 'bl romance'),
-    CategoryItem(name: 'Quan Trường', searchKey: 'officialdom'),
-    CategoryItem(name: 'Võng Du', searchKey: 'gaming'),
-    CategoryItem(name: 'Khoa Huyễn', searchKey: 'science fiction'),
-    CategoryItem(name: 'Hệ Thống', searchKey: 'litrpg'),
-    CategoryItem(name: 'Huyền Huyễn', searchKey: 'high fantasy'),
-    CategoryItem(name: 'Dị Giới', searchKey: 'isekai'),
-    CategoryItem(name: 'Dị Năng', searchKey: 'superpower'),
-    CategoryItem(name: 'Sắc', searchKey: 'erotica'),
-    CategoryItem(name: 'Quân Sự', searchKey: 'military'),
-    CategoryItem(name: 'Lịch Sử', searchKey: 'history'),
-    CategoryItem(name: 'Xuyên Không', searchKey: 'reincarnation'),
-    CategoryItem(name: 'Xuyên Nhanh', searchKey: 'fast travel'),
-    CategoryItem(name: 'Trọng Sinh', searchKey: 'rebirth'),
-    CategoryItem(name: 'Trinh Thám', searchKey: 'mystery'),
-    CategoryItem(name: 'Thám Hiểm', searchKey: 'adventure'),
-    CategoryItem(name: 'Linh Dị', searchKey: 'ghost story'),
-    CategoryItem(name: 'Ngược', searchKey: 'angst'),
-    CategoryItem(name: 'Sủng', searchKey: 'sweet love'),
-    CategoryItem(name: 'Cung Đấu', searchKey: 'palace conflict'),
-    CategoryItem(name: 'Nữ Cường', searchKey: 'strong female lead'),
-    CategoryItem(name: 'Gia Đấu', searchKey: 'family conflict'),
-    CategoryItem(name: 'Đông Phương', searchKey: 'eastern'),
-    CategoryItem(name: 'Đô Thị', searchKey: 'urban'),
-    CategoryItem(name: 'Bách Hợp', searchKey: 'gl romance'),
-    CategoryItem(name: 'Hài Hước', searchKey: 'humor'),
-    CategoryItem(name: 'Điền Văn', searchKey: 'farming life'),
-    CategoryItem(name: 'Cổ Đại', searchKey: 'ancient'),
-    CategoryItem(name: 'Mạt Thế', searchKey: 'apocalypse'),
-    CategoryItem(name: 'Truyện Teen', searchKey: 'teen fiction'),
-    CategoryItem(name: 'Phương Tây', searchKey: 'western'),
-    CategoryItem(name: 'Nữ Phụ', searchKey: 'supporting lead'),
-    CategoryItem(name: 'Light Novel', searchKey: 'light novel'),
-    CategoryItem(name: 'Việt Nam', searchKey: 'vietnamese'),
-    CategoryItem(name: 'Đoản Văn', searchKey: 'flash fiction'),
-    CategoryItem(name: 'Review sách', searchKey: 'book review'),
-    CategoryItem(name: 'Truyện Ngắn', searchKey: 'short stories'),
-    CategoryItem(name: 'Khác', searchKey: 'general'),
+  static const List<Map<String, String>> _curatedCollections = [
+    {
+      'title': 'Kinh điển & Văn học',
+      'subtitle': 'Những tác phẩm vượt thời gian',
+      'query': 'classic literature',
+      'key': 'literature',
+    },
+    {
+      'title': 'Phát triển bản thân',
+      'subtitle': 'Tư duy, thói quen và kỹ năng sống',
+      'query': 'self improvement',
+      'key': 'self-help',
+    },
+    {
+      'title': 'Truyện Full đã hoàn',
+      'subtitle': 'Đọc trọn bộ không cần chờ chương',
+      'query': 'Truyện Full',
+      'key': 'completed',
+    },
+    {
+      'title': 'Công nghệ & Khoa học',
+      'subtitle': 'Khám phá tri thức hiện đại',
+      'query': 'technology science',
+      'key': 'science',
+    },
   ];
 
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
-    _fadeInAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic));
-    _animationController.forward();
-    _recommendedBooks = _fetchRecommendedBooks();
+    _currentRecCategory = _pickRandomCategory();
+    _recommendedBooks = _fetchRecommendedBooks(_currentRecCategory);
   }
 
-  Future<List<Book>> _fetchRecommendedBooks() {
-    final cat = _categories[DateTime.now().millisecond % _categories.length];
-    return GoogleBooksApi().searchBooks('subject:${cat.searchKey}');
+  CategoryItem _pickRandomCategory() {
+    return _quickCategories[DateTime.now().millisecond % _quickCategories.length];
+  }
+
+  Future<List<Book>> _fetchRecommendedBooks(CategoryItem cat) {
+    return GoogleBooksApi().searchBooks('subject:${cat.searchKey}', maxResults: 12);
   }
 
   void _refreshRecommendations() {
     setState(() {
-      _recommendedBooks = _fetchRecommendedBooks();
+      final next = _quickCategories[
+          (_quickCategories.indexOf(_currentRecCategory) + 1) % _quickCategories.length];
+      _currentRecCategory = next;
+      _recommendedBooks = _fetchRecommendedBooks(next);
     });
   }
 
-  void _onSearch(String query, {String? categoryKey}) {
-    String trimmedQuery = query.trim();
-    if (trimmedQuery.isNotEmpty) {
-      String? finalCategoryKey = categoryKey;
-      String displayQuery = trimmedQuery;
-
-      if (trimmedQuery.toLowerCase().startsWith('genre:')) {
-        displayQuery = trimmedQuery.substring(6).trim();
-        finalCategoryKey = _categories.firstWhere(
-          (c) => c.name.toLowerCase() == displayQuery.toLowerCase(),
-          orElse: () => CategoryItem(name: displayQuery, searchKey: displayQuery)
-        ).searchKey;
-      }
-
-      Navigator.push(context, MaterialPageRoute(
-        builder: (context) => SearchResultsScreen(
-          query: displayQuery, 
-          categorySearchKey: finalCategoryKey
-        )
-      ));
-    }
+  String _timeGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Chào buổi sáng';
+    if (hour < 18) return 'Chào buổi chiều';
+    return 'Chào buổi tối';
   }
 
+  void _onSearch(String query, {String? categoryKey}) {
+    final trimmedQuery = query.trim();
+    if (trimmedQuery.isEmpty) return;
 
+    String? finalCategoryKey = categoryKey;
+    String displayQuery = trimmedQuery;
 
-  Color _getTextColor(int index, {bool isDark = false}) {
-    final colors = isDark
-        ? [
-            Colors.blue.shade300, Colors.pink.shade300, Colors.green.shade300,
-            Colors.orange.shade300, Colors.purple.shade300, Colors.teal.shade300,
-            Colors.indigo.shade300, Colors.red.shade300,
-          ]
-        : [
-            Colors.blue.shade700, Colors.pink.shade700, Colors.green.shade700,
-            Colors.orange.shade700, Colors.purple.shade700, Colors.teal.shade700,
-            Colors.indigo.shade700, Colors.red.shade700,
-          ];
-    return colors[index % colors.length];
+    if (trimmedQuery.toLowerCase().startsWith('genre:')) {
+      displayQuery = trimmedQuery.substring(6).trim();
+      final matched = _quickCategories.where(
+        (c) => c.name.toLowerCase() == displayQuery.toLowerCase(),
+      );
+      finalCategoryKey = matched.isNotEmpty ? matched.first.searchKey : displayQuery;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SearchResultsScreen(
+          query: displayQuery,
+          categorySearchKey: finalCategoryKey,
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
-    _animationController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -157,26 +140,36 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthService>(context);
+    final themeProvider = Provider.of<ThemeProvider>(context);
+    final isDark = themeProvider.isDarkMode;
+
     return Scaffold(
+      backgroundColor: AppColors.bg(isDark),
       body: SafeArea(
-        child: FadeTransition(
-          opacity: _fadeInAnimation,
+        child: RefreshIndicator(
+          color: AppColors.primary(isDark),
+          onRefresh: () async => _refreshRecommendations(),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20.0),
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildHeader(auth),
-                const SizedBox(height: 24),
+                _buildHeader(auth, themeProvider, isDark),
+                const SizedBox(height: 20),
                 CustomSearchBar(
-                  controller: _searchController, 
-                  onSearch: (q) => _onSearch(q), 
-                  hintText: 'Tìm truyện, sách hoặc genre:Thể loại'
+                  controller: _searchController,
+                  onSearch: (q) => _onSearch(q),
+                  hintText: 'Tìm tên sách, tác giả hoặc genre:Thể loại...',
                 ),
-                const SizedBox(height: 32),
-                _buildCategoriesGrid(),
-                const SizedBox(height: 32),
-                _buildRecommendationsSection(),
+                const SizedBox(height: 24),
+                _buildQuickCategories(isDark),
+                const SizedBox(height: 28),
+                _buildRecommendationsSection(isDark),
+                const SizedBox(height: 28),
+                _buildCuratedCollections(isDark),
               ],
             ),
           ),
@@ -185,63 +178,73 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  Widget _buildHeader(AuthService auth) {
+  Widget _buildHeader(AuthService auth, ThemeProvider themeProvider, bool isDark) {
     final rawName = auth.user?.displayName?.trim();
-    final greeting = (auth.isLoggedIn && rawName != null && rawName.isNotEmpty)
-        ? 'Chào, $rawName'
-        : 'Chào bạn!';
+    final name = (auth.isLoggedIn && rawName != null && rawName.isNotEmpty)
+        ? rawName
+        : 'bạn đọc';
+    final photoUrl = auth.user?.photoURL?.trim() ?? '';
+    final hasPhoto = photoUrl.isNotEmpty;
+
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Khám phá ngay', style: TextStyle(color: Colors.grey.shade600, fontSize: 14)),
               Text(
-                greeting,
+                _timeGreeting(),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted(isDark),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Chào, $name',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary(isDark),
+                  letterSpacing: -0.5,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 12),
-        const CircleAvatar(radius: 24, backgroundColor: Colors.blueAccent, child: Icon(Icons.person, color: Colors.white)),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: isDark ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối',
+          onPressed: themeProvider.toggleTheme,
+          style: IconButton.styleFrom(
+            backgroundColor: AppColors.surface(isDark),
+            side: BorderSide(color: AppColors.border(isDark)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          icon: Icon(
+            isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            size: 20,
+            color: AppColors.textPrimary(isDark),
+          ),
+        ),
+        const SizedBox(width: 10),
+        CircleAvatar(
+          radius: 20,
+          backgroundColor: AppColors.primarySoft(isDark),
+          backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
+          onBackgroundImageError: hasPhoto ? (_, __) {} : null,
+          child: !hasPhoto
+              ? Icon(Icons.person_rounded, size: 20, color: AppColors.primary(isDark))
+              : null,
+        ),
       ],
     );
   }
 
-  IconData _getCategoryIcon(String key) {
-    switch (key.toLowerCase()) {
-      case 'comics':
-        return Icons.color_lens_outlined;
-      case 'new updates':
-        return Icons.fiber_new_outlined;
-      case 'trending':
-        return Icons.local_fire_department_outlined;
-      case 'completed':
-        return Icons.assignment_turned_in_outlined;
-      case 'best xianxia':
-      case 'xianxia':
-        return Icons.auto_awesome_outlined;
-      case 'best wuxia':
-      case 'wuxia':
-        return Icons.sports_martial_arts_outlined;
-      case 'best teen fiction':
-      case 'teen fiction':
-        return Icons.face_outlined;
-      case 'best romance':
-      case 'romance':
-        return Icons.favorite_border_rounded;
-      default:
-        return Icons.menu_book_outlined;
-    }
-  }
-
-  Widget _buildCategoriesGrid() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildQuickCategories(bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -249,92 +252,302 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Thể loại hot',
+              'Chủ đề phổ biến',
               style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : Colors.blueGrey.shade900,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary(isDark),
+                letterSpacing: -0.2,
               ),
             ),
-            InkWell(
-              onTap: _showAllCategoriesSheet,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Text(
-                  'Xem tất cả',
-                  style: TextStyle(
-                    color: Theme.of(context).primaryColor,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
+            Text(
+              'Kéo để xem thêm',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textMuted(isDark),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: _quickCategories.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final cat = _quickCategories[index];
+              return ActionChip(
+                avatar: Icon(cat.icon, size: 16, color: AppColors.primary(isDark)),
+                label: Text(cat.name),
+                labelStyle: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary(isDark),
+                ),
+                backgroundColor: AppColors.surface(isDark),
+                side: BorderSide(color: AppColors.border(isDark)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                onPressed: () => _onSearch(cat.name, categoryKey: cat.searchKey),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRecommendationsSection(bool isDark) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Gợi ý hôm nay',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary(isDark),
+                      letterSpacing: -0.3,
+                    ),
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Chủ đề: ${_currentRecCategory.name}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textMuted(isDark),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _refreshRecommendations,
+              icon: Icon(Icons.refresh_rounded, size: 17, color: AppColors.primary(isDark)),
+              label: Text(
+                'Đổi gợi ý',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary(isDark),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 252,
+          child: FutureBuilder<List<Book>>(
+            future: _recommendedBooks,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const BookPosterRowSkeleton();
+              }
+              if (snapshot.hasError) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface(isDark),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border(isDark)),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.wifi_off_rounded, size: 32, color: AppColors.textMuted(isDark)),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Không thể tải gợi ý sách lúc này.',
+                        style: TextStyle(color: AppColors.textSecondary(isDark)),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _refreshRecommendations,
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: const Text('Thử lại'),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final books = snapshot.data ?? [];
+              if (books.isEmpty) {
+                return Center(
+                  child: Text(
+                    'Chưa có gợi ý cho chủ đề này.',
+                    style: TextStyle(color: AppColors.textMuted(isDark)),
+                  ),
+                );
+              }
+
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: books.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 14),
+                itemBuilder: (context, index) => _buildPosterCard(books[index], isDark),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPosterCard(Book book, bool isDark) {
+    return SizedBox(
+      width: 126,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => BookDetailScreen(book: book)),
+        ),
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Hero(
+              tag: 'book_cover_${book.id}',
+              child: Container(
+                width: 126,
+                height: 184,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(isDark ? 0.4 : 0.14),
+                      blurRadius: 12,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: book.thumbnail.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: book.thumbnail,
+                          width: 126,
+                          height: 184,
+                          fit: BoxFit.cover,
+                          placeholder: (_, __) => const ShimmerBox(
+                            width: 126,
+                            height: 184,
+                            borderRadius: 12,
+                          ),
+                          errorWidget: (_, __, ___) => _posterFallback(isDark),
+                        )
+                      : _posterFallback(isDark),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              book.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary(isDark),
+                height: 1.25,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              book.authors.isNotEmpty ? book.authors.first : 'Không rõ tác giả',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textMuted(isDark),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _posterFallback(bool isDark) {
+    return Container(
+      width: 126,
+      height: 184,
+      color: AppColors.surfaceAlt(isDark),
+      child: Icon(Icons.menu_book_rounded, size: 32, color: AppColors.textMuted(isDark)),
+    );
+  }
+
+  Widget _buildCuratedCollections(bool isDark) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Bộ sưu tập chọn lọc',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary(isDark),
+            letterSpacing: -0.3,
+          ),
+        ),
+        const SizedBox(height: 12),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
+            crossAxisCount: 2,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            mainAxisExtent: 102,
+            mainAxisExtent: 98,
           ),
-          itemCount: 8,
+          itemCount: _curatedCollections.length,
           itemBuilder: (context, index) {
-            final cat = _categories[index];
-            final textColor = _getTextColor(index, isDark: isDark);
-            final iconBgColor = textColor.withOpacity(isDark ? 0.15 : 0.08);
-            final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
-
+            final item = _curatedCollections[index];
             return InkWell(
-              onTap: () => _onSearch(cat.name, categoryKey: cat.searchKey),
-              borderRadius: BorderRadius.circular(20),
+              onTap: () => _onSearch(item['query']!, categoryKey: item['key']),
+              borderRadius: BorderRadius.circular(16),
               child: Container(
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withOpacity(0.05) : Colors.blueGrey.shade100,
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark ? Colors.black.withOpacity(0.1) : Colors.black.withOpacity(0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    )
-                  ],
+                  color: AppColors.surface(isDark),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border(isDark)),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: iconBgColor,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        _getCategoryIcon(cat.searchKey),
-                        color: textColor,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
                     Text(
-                      cat.name,
-                      textAlign: TextAlign.center,
+                      item['title']!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary(isDark),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item['subtitle']!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xE6FFFFFF) : Colors.blueGrey.shade800,
+                        color: AppColors.textSecondary(isDark),
+                        height: 1.3,
                       ),
                     ),
                   ],
@@ -344,261 +557,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           },
         ),
       ],
-    );
-  }
-
-  void _showAllCategoriesSheet() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        height: MediaQuery.of(context).size.height * 0.85,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border.all(
-            color: isDark ? Colors.white.withOpacity(0.08) : Colors.transparent,
-            width: 1.5,
-          ),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white24 : Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Tất cả 55+ Thể loại',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : Colors.blueGrey.shade900,
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.close_rounded, color: isDark ? Colors.white38 : Colors.grey),
-                    onPressed: () => Navigator.pop(context),
-                  )
-                ],
-              ),
-            ),
-            Divider(color: isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade200, height: 1),
-            Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.all(20),
-                physics: const BouncingScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 3.5,
-                ),
-                itemCount: _categories.length,
-                itemBuilder: (context, index) {
-                  final cat = _categories[index];
-                  return InkWell(
-                    onTap: () {
-                      Navigator.pop(context);
-                      _onSearch(cat.name, categoryKey: cat.searchKey);
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isDark ? Colors.white.withOpacity(0.05) : Colors.blueGrey.shade100,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: isDark ? Colors.black.withOpacity(0.1) : Colors.black.withOpacity(0.02),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          )
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _getCategoryIcon(cat.searchKey),
-                            color: Theme.of(context).primaryColor,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              cat.name,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? const Color(0xE6FFFFFF) : Colors.blueGrey.shade800,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRecommendationsSection() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Gợi ý hôm nay',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : Colors.blueGrey.shade900,
-              ),
-            ),
-            IconButton(
-              icon: Icon(Icons.refresh_rounded, color: Theme.of(context).primaryColor),
-              onPressed: _refreshRecommendations,
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 220,
-          child: FutureBuilder<List<Book>>(
-            future: _recommendedBooks,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Không thể tải gợi ý sách.'),
-                      const SizedBox(height: 8),
-                      TextButton.icon(
-                        onPressed: _refreshRecommendations,
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: const Text('Thử lại'),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              final books = snapshot.data ?? [];
-              if (books.isEmpty) {
-                return const Center(child: Text('Không có gợi ý hôm nay.'));
-              }
-              return ListView.builder(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: books.length,
-                itemBuilder: (context, index) => _buildBookCard(books[index]),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBookCard(Book book) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: 120,
-      margin: const EdgeInsets.only(right: 16),
-      child: InkWell(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => BookDetailScreen(book: book))),
-        borderRadius: BorderRadius.circular(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark ? Colors.black.withOpacity(0.3) : Colors.black.withOpacity(0.12),
-                      blurRadius: 10,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: book.thumbnail.isNotEmpty
-                      ? CachedNetworkImage(
-                          imageUrl: book.thumbnail,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          placeholder: (c, u) => Container(
-                            color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                            child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                          ),
-                          errorWidget: (c, u, e) => Container(
-                            color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                            child: const Icon(Icons.book_rounded, color: Colors.grey),
-                          ),
-                        )
-                      : Container(
-                          width: double.infinity,
-                          color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                          child: const Icon(Icons.book_rounded, color: Colors.grey),
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              book.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: isDark ? const Color(0xE6FFFFFF) : const Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              book.authors.isNotEmpty ? book.authors.first : 'Đang cập nhật',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

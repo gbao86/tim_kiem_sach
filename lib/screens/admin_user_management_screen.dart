@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -7,14 +6,18 @@ import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../utils/theme_provider.dart';
 import '../widgets/loading_indicator.dart';
+import '../widgets/app_empty_state.dart';
 
 class AdminUserManagementScreen extends StatefulWidget {
+  const AdminUserManagementScreen({super.key});
+
   @override
-  _AdminUserManagementScreenState createState() => _AdminUserManagementScreenState();
+  State<AdminUserManagementScreen> createState() => _AdminUserManagementScreenState();
 }
 
 class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   final AdminService _adminService = AdminService();
+  final TextEditingController _searchController = TextEditingController();
 
   List<UserModel> _allUsers = [];
   List<UserModel> _displayedUsers = [];
@@ -22,11 +25,18 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   bool _isAdmin = false;
   bool _isLoadingUsers = true;
   String _currentFilter = 'none';
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _initialize();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _initialize() async {
@@ -42,38 +52,33 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
     }
   }
 
-  List<UserModel> _computeFilteredUsers(List<UserModel> users, String filterType) {
-    List<UserModel> tempList = List.from(users);
+  List<UserModel> _computeFilteredUsers(List<UserModel> users, String filterType, String query) {
+    final q = query.trim().toLowerCase();
+    List<UserModel> list = users.where((u) {
+      if (q.isEmpty) return true;
+      final name = (u.displayName ?? '').toLowerCase();
+      return name.contains(q) || u.email.toLowerCase().contains(q);
+    }).toList();
+
     switch (filterType) {
       case 'az':
-        tempList.sort((a, b) {
-          String nameA = (a.displayName?.trim().isNotEmpty == true ? a.displayName!.trim() : a.email).toLowerCase();
-          String nameB = (b.displayName?.trim().isNotEmpty == true ? b.displayName!.trim() : b.email).toLowerCase();
+        list.sort((a, b) {
+          final nameA = (a.displayName?.trim().isNotEmpty == true ? a.displayName!.trim() : a.email).toLowerCase();
+          final nameB = (b.displayName?.trim().isNotEmpty == true ? b.displayName!.trim() : b.email).toLowerCase();
           return nameA.compareTo(nameB);
         });
         break;
       case 'newest':
-        tempList.sort((a, b) {
-          DateTime dateA = a.createdAt ?? DateTime(1970);
-          DateTime dateB = b.createdAt ?? DateTime(1970);
-          return dateB.compareTo(dateA);
-        });
+        list.sort((a, b) => (b.createdAt ?? DateTime(1970)).compareTo(a.createdAt ?? DateTime(1970)));
         break;
       case 'oldest':
-        tempList.sort((a, b) {
-          DateTime dateA = a.createdAt ?? DateTime(9999);
-          DateTime dateB = b.createdAt ?? DateTime(9999);
-          return dateA.compareTo(dateB);
-        });
+        list.sort((a, b) => (a.createdAt ?? DateTime(9999)).compareTo(b.createdAt ?? DateTime(9999)));
         break;
       case 'admin_only':
-        tempList = tempList.where((u) => u.role == 'admin').toList();
-        break;
-      case 'none':
-      default:
+        list = list.where((u) => u.role == 'admin').toList();
         break;
     }
-    return tempList;
+    return list;
   }
 
   Future<void> _loadUsers() async {
@@ -84,17 +89,13 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       if (mounted) {
         setState(() {
           _allUsers = users;
-          _displayedUsers = _computeFilteredUsers(users, _currentFilter);
+          _displayedUsers = _computeFilteredUsers(users, _currentFilter, _searchQuery);
         });
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Lỗi tải dữ liệu: $e'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+          SnackBar(content: Text('Lỗi tải dữ liệu: $e'), backgroundColor: AppColors.danger),
         );
       }
     } finally {
@@ -105,254 +106,90 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   void _applyFilter(String filterType) {
     setState(() {
       _currentFilter = filterType;
-      _displayedUsers = _computeFilteredUsers(_allUsers, filterType);
+      _displayedUsers = _computeFilteredUsers(_allUsers, _currentFilter, _searchQuery);
     });
   }
 
-  String _formatDate(DateTime? date) {
-    if (date == null) return 'Chưa xác định';
-    return DateFormat('HH:mm - dd/MM/yyyy').format(date.toLocal());
-  }
-
-  PopupMenuItem<String> _buildFilterMenuItem(String value, IconData icon, String text, bool isDark) {
-    final isSelected = _currentFilter == value;
-    final primaryColor = Theme.of(context).primaryColor;
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: [
-          Icon(
-            icon, 
-            color: isSelected ? primaryColor : (isDark ? Colors.white38 : Colors.grey.shade600), 
-            size: 20,
-          ),
-          const SizedBox(width: 12),
-          Text(
-            text,
-            style: TextStyle(
-              color: isSelected ? primaryColor : (isDark ? Colors.white70 : Colors.black87),
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  String _formatDate(DateTime? date) =>
+      date == null ? 'N/A' : DateFormat('HH:mm • dd/MM/yyyy').format(date.toLocal());
 
   void _showRoleUpdateDialog(UserModel user) {
     final currentUid = Provider.of<AuthService>(context, listen: false).user?.uid;
     if (user.uid == currentUid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Bạn không thể tự thay đổi quyền của chính mình.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+        const SnackBar(content: Text('Bạn không thể tự thay đổi quyền của chính mình.')),
       );
       return;
     }
 
-    String? selectedRole = user.role;
+    String selectedRole = user.role;
     bool isSubmitting = false;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final theme = Theme.of(context);
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final label = user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : user.email;
 
     showDialog(
       context: context,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (BuildContext sbContext, StateSetter dialogSetState) {
-            return Dialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                  child: Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E293B).withOpacity(0.85) : Colors.white.withOpacity(0.9),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
-                        width: 1.5,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.25),
-                          blurRadius: 30,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: theme.primaryColor.withOpacity(0.1),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: theme.primaryColor.withOpacity(0.2),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.admin_panel_settings_rounded,
-                            color: theme.primaryColor,
-                            size: 32,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        const Text(
-                          'Cập Nhật Phân Quyền',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : user.email,
-                          style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF475569), fontSize: 13),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 24),
-                        Column(
-                          children: <Widget>[
-                            Container(
-                              decoration: BoxDecoration(
-                                color: selectedRole == 'user'
-                                    ? (isDark ? const Color(0xFF3B82F6).withOpacity(0.12) : const Color(0xFF2563EB).withOpacity(0.08))
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: selectedRole == 'user'
-                                      ? (isDark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB))
-                                      : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: RadioListTile<String>(
-                                title: const Text('Người dùng (User)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                                value: 'user',
-                                groupValue: selectedRole,
-                                activeColor: isDark ? const Color(0xFF3B82F6) : theme.primaryColor,
-                                onChanged: isSubmitting ? null : (String? value) => dialogSetState(() => selectedRole = value),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: selectedRole == 'admin'
-                                    ? Colors.green.withOpacity(isDark ? 0.12 : 0.08)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: selectedRole == 'admin'
-                                      ? Colors.green
-                                      : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: RadioListTile<String>(
-                                title: const Text('Quản trị viên (Admin)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.green)),
-                                value: 'admin',
-                                groupValue: selectedRole,
-                                activeColor: Colors.green,
-                                onChanged: isSubmitting ? null : (String? value) => dialogSetState(() => selectedRole = value),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: isSubmitting ? null : () => Navigator.of(dialogContext).pop(),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  side: BorderSide(
-                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Hủy',
-                                  style: TextStyle(
-                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: theme.primaryColor,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                ),
-                                onPressed: isSubmitting
-                                    ? null
-                                    : () async {
-                                        if (selectedRole != null && selectedRole != user.role) {
-                                          dialogSetState(() => isSubmitting = true);
-                                          try {
-                                            await _adminService.updateUserRole(user.uid, selectedRole!);
-                                            if (mounted) {
-                                              scaffoldMessenger.showSnackBar(
-                                                SnackBar(
-                                                  content: Text('Đã cập nhật quyền thành: ${selectedRole!.toUpperCase()}'),
-                                                  behavior: SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                                  backgroundColor: Colors.green,
-                                                ),
-                                              );
-                                              _loadUsers();
-                                            }
-                                          } catch (e) {
-                                            if (mounted) {
-                                              scaffoldMessenger.showSnackBar(
-                                                SnackBar(
-                                                  content: Text('Lỗi: $e'),
-                                                  behavior: SnackBarBehavior.floating,
-                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                                ),
-                                              );
-                                            }
-                                          }
-                                        }
-                                        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                                      },
-                                child: isSubmitting
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                      )
-                                    : const Text('Cập nhật', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, dialogSetState) => AlertDialog(
+          title: const Text('Cập nhật phân quyền'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              RadioListTile<String>(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Người dùng (User)'),
+                value: 'user',
+                groupValue: selectedRole,
+                onChanged: isSubmitting ? null : (v) => dialogSetState(() => selectedRole = v!),
               ),
-            );
-          },
-        );
-      },
+              RadioListTile<String>(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Quản trị viên (Admin)'),
+                value: 'admin',
+                groupValue: selectedRole,
+                onChanged: isSubmitting ? null : (v) => dialogSetState(() => selectedRole = v!),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.of(dialogContext).pop(),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (selectedRole != user.role) {
+                        dialogSetState(() => isSubmitting = true);
+                        try {
+                          await _adminService.updateUserRole(user.uid, selectedRole);
+                          if (mounted) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text('Đã cập nhật quyền thành ${selectedRole.toUpperCase()}')),
+                            );
+                            _loadUsers();
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text('Lỗi: $e'), backgroundColor: AppColors.danger),
+                            );
+                          }
+                        }
+                      }
+                      if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                    },
+              child: isSubmitting
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Cập nhật'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -360,608 +197,317 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
     final currentUid = Provider.of<AuthService>(context, listen: false).user?.uid;
     if (user.uid == currentUid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Bạn không thể tự xóa tài khoản của chính mình.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+        const SnackBar(content: Text('Bạn không thể tự xóa tài khoản của chính mình.')),
       );
       return;
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final userLabel = user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : user.email;
+    final messenger = ScaffoldMessenger.of(context);
+    final label = user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : user.email;
     bool isSubmitting = false;
 
     showDialog(
       context: context,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (BuildContext sbContext, StateSetter dialogSetState) {
-            return Dialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                  child: Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E293B).withOpacity(0.85) : Colors.white.withOpacity(0.9),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
-                        width: 1.5,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.25),
-                          blurRadius: 30,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.redAccent.withOpacity(0.1),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.redAccent.withOpacity(0.2),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.warning_amber_rounded,
-                            color: Colors.redAccent,
-                            size: 32,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        const Text(
-                          'Cảnh Báo Xóa',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.redAccent),
-                        ),
-                        const SizedBox(height: 12),
-                        RichText(
-                          textAlign: TextAlign.center,
-                          text: TextSpan(
-                            style: TextStyle(color: isDark ? Colors.white70 : Colors.grey.shade800, fontSize: 14, height: 1.5),
-                            children: [
-                              const TextSpan(text: 'Bạn có chắc chắn muốn xóa vĩnh viễn người dùng\n'),
-                              TextSpan(
-                                text: '"$userLabel"',
-                                style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black),
-                              ),
-                              const TextSpan(text: ' khỏi hệ thống không? Hành động này không thể hoàn tác.'),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: isSubmitting ? null : () => Navigator.of(dialogContext).pop(),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  side: BorderSide(
-                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Hủy',
-                                  style: TextStyle(
-                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.redAccent,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                ),
-                                onPressed: isSubmitting
-                                    ? null
-                                    : () async {
-                                        dialogSetState(() => isSubmitting = true);
-                                        try {
-                                          await _adminService.deleteUser(user.uid);
-                                          if (mounted) {
-                                            scaffoldMessenger.showSnackBar(
-                                              const SnackBar(
-                                                content: Text('Đã xóa người dùng khỏi hệ thống'),
-                                                behavior: SnackBarBehavior.floating,
-                                                backgroundColor: Colors.redAccent,
-                                              ),
-                                            );
-                                            _loadUsers();
-                                          }
-                                        } catch (e) {
-                                          if (mounted) {
-                                            scaffoldMessenger.showSnackBar(SnackBar(content: Text('Lỗi: $e')));
-                                          }
-                                        }
-                                        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                                      },
-                                child: isSubmitting
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                      )
-                                    : const Text('Xóa vĩnh viễn', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, dialogSetState) => AlertDialog(
+          title: const Text('Xóa người dùng'),
+          content: Text('Bạn có chắc chắn muốn xóa "$label" khỏi hệ thống? Hành động này không thể hoàn tác.'),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.of(dialogContext).pop(),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: Colors.white,
               ),
-            );
-          },
-        );
-      },
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      dialogSetState(() => isSubmitting = true);
+                      try {
+                        await _adminService.deleteUser(user.uid);
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text('Đã xóa người dùng khỏi hệ thống')),
+                          );
+                          _loadUsers();
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(content: Text('Lỗi: $e'), backgroundColor: AppColors.danger),
+                          );
+                        }
+                      }
+                      if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                    },
+              child: isSubmitting
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Xóa'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final currentUid = authService.user?.uid;
-    final isDark = themeProvider.isDarkMode;
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currentUid = Provider.of<AuthService>(context, listen: false).user?.uid;
 
     if (_isCheckingAdmin) {
-      return const Scaffold(body: Center(child: LoadingIndicator()));
+      return Scaffold(backgroundColor: AppColors.bg(isDark), body: const LoadingIndicator());
     }
+
     if (!_isAdmin) {
       return Scaffold(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            appBar: AppBar(
-              title: const Text('Truy cập từ chối', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-              centerTitle: true,
-              elevation: 0,
-              backgroundColor: Colors.transparent,
-              flexibleSpace: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: isDark 
-                      ? [const Color(0xFF0F172A), const Color(0xFF1E293B)] 
-                      : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
+        backgroundColor: AppColors.bg(isDark),
+        appBar: AppBar(title: const Text('Quản lý người dùng')),
+        body: const AppEmptyState(
+          icon: Icons.lock_outline_rounded,
+          iconColor: AppColors.danger,
+          title: 'Từ chối truy cập',
+          message: 'Chỉ quản trị viên mới có quyền quản lý người dùng.',
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.bg(isDark),
+      appBar: AppBar(
+        title: Text('Người dùng (${_displayedUsers.length})'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (val) {
+                setState(() {
+                  _searchQuery = val;
+                  _displayedUsers = _computeFilteredUsers(_allUsers, _currentFilter, _searchQuery);
+                });
+              },
+              decoration: InputDecoration(
+                hintText: 'Tìm theo tên hoặc email...',
+                prefixIcon: Icon(Icons.search_rounded, size: 20, color: AppColors.textMuted(isDark)),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _displayedUsers = _computeFilteredUsers(_allUsers, _currentFilter, '');
+                          });
+                        },
+                      )
+                    : null,
               ),
             ),
-            body: Stack(
+          ),
+          SizedBox(
+            height: 38,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
-                _buildAmbientBackground(context, isDark),
-                Center(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                          child: Container(
-                            padding: const EdgeInsets.all(32),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF1E293B).withOpacity(0.7) : Colors.white.withOpacity(0.85),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
-                                width: 1.5,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 10),
-                                )
-                              ],
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: Colors.redAccent.withOpacity(0.1),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.redAccent.withOpacity(0.2),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.security_rounded,
-                                    size: 56,
-                                    color: Colors.redAccent,
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                Text(
-                                  'Từ Chối Truy Cập',
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'Chỉ quản trị viên mới có thể quản lý người dùng.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                    height: 1.5,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 32),
-                                ElevatedButton.icon(
-                                  onPressed: () => Navigator.of(context).pop(),
-                                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 18),
-                                  label: const Text('Quay lại', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-                                  style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    backgroundColor: isDark ? const Color(0xFF3B82F6) : theme.primaryColor,
-                                    elevation: 4,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                _filterChip('Tất cả', 'none', isDark),
+                const SizedBox(width: 8),
+                _filterChip('Tên A–Z', 'az', isDark),
+                const SizedBox(width: 8),
+                _filterChip('Mới nhất', 'newest', isDark),
+                const SizedBox(width: 8),
+                _filterChip('Cũ nhất', 'oldest', isDark),
+                const SizedBox(width: 8),
+                _filterChip('Quản trị viên', 'admin_only', isDark),
               ],
             ),
-          );
-        }
-
-        return Scaffold(
-          backgroundColor: theme.scaffoldBackgroundColor,
-          appBar: AppBar(
-            title: const Text(
-              'Quản lý người dùng',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
-            ),
-            centerTitle: true,
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: isDark 
-                    ? [const Color(0xFF0F172A), const Color(0xFF1E293B)] 
-                    : [const Color(0xFF2563EB), const Color(0xFF4F46E5)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-            ),
-            actions: [
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.filter_list_rounded, color: Colors.white),
-                tooltip: 'Sắp xếp & Lọc',
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                offset: const Offset(0, 50),
-                onSelected: _applyFilter,
-                itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-                  _buildFilterMenuItem('none', Icons.clear_all_rounded, 'Mặc định (Tất cả)', isDark),
-                  const PopupMenuDivider(),
-                  _buildFilterMenuItem('az', Icons.sort_by_alpha_rounded, 'Tên A-Z', isDark),
-                  _buildFilterMenuItem('newest', Icons.new_releases_rounded, 'Tài khoản mới nhất', isDark),
-                  _buildFilterMenuItem('oldest', Icons.history_rounded, 'Tài khoản cũ nhất', isDark),
-                  const PopupMenuDivider(),
-                  _buildFilterMenuItem('admin_only', Icons.admin_panel_settings_rounded, 'Chỉ hiện Quản trị viên', isDark),
-                ],
-              ),
-              const SizedBox(width: 8),
-            ],
           ),
-          body: Stack(
-            children: [
-              _buildAmbientBackground(context, isDark),
-              _isLoadingUsers
-                  ? const Center(child: LoadingIndicator())
-                  : _displayedUsers.isEmpty
-                  ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.search_off_rounded, size: 64, color: Colors.grey.shade400),
-                    const SizedBox(height: 16),
-                    Text('Không tìm thấy người dùng nào phù hợp', style: TextStyle(color: isDark ? Colors.white60 : Colors.grey.shade600, fontSize: 16)),
-                  ],
-                ),
-              )
-                  : RefreshIndicator(
-                onRefresh: _loadUsers,
-                child: ListView.separated(
-                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _displayedUsers.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final user = _displayedUsers[index];
-                    final isAdmin = user.role == 'admin';
-
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: isDark ? Colors.black.withOpacity(0.15) : Colors.black.withOpacity(0.02),
-                            blurRadius: 15,
-                            offset: const Offset(0, 4),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _isLoadingUsers
+                ? const LoadingIndicator(message: 'Đang tải danh sách...')
+                : _displayedUsers.isEmpty
+                    ? const AppEmptyState(
+                        icon: Icons.person_search_rounded,
+                        title: 'Không tìm thấy người dùng',
+                        message: 'Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.',
+                      )
+                    : RefreshIndicator(
+                        color: AppColors.primary(isDark),
+                        onRefresh: _loadUsers,
+                        child: ListView.separated(
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
                           ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: (isAdmin ? Colors.green : theme.primaryColor).withOpacity(0.25),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  child: CircleAvatar(
-                                    radius: 24,
-                                    backgroundColor: isAdmin ? Colors.green.withOpacity(0.1) : theme.primaryColor.withOpacity(0.1),
-                                    child: Text(
-                                      user.displayName?.isNotEmpty == true
-                                          ? user.displayName![0].toUpperCase()
-                                          : user.email.isNotEmpty
-                                          ? user.email[0].toUpperCase()
-                                          : '?',
-                                      style: TextStyle(
-                                        color: isAdmin ? Colors.green.shade600 : theme.primaryColor,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 20,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        user.displayName?.trim().isNotEmpty == true
-                                            ? user.displayName!.trim()
-                                            : 'Chưa cập nhật tên',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold, 
-                                          fontSize: 16,
-                                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        user.email,
-                                        style: TextStyle(color: isDark ? Colors.white54 : Colors.grey.shade600, fontSize: 13),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: isAdmin ? Colors.green.withOpacity(0.12) : Colors.blue.withOpacity(0.12),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: (isAdmin ? Colors.green : Colors.blue).withOpacity(0.25),
-                                      width: 0.5,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    user.role.toUpperCase(),
-                                    style: TextStyle(
-                                      color: isAdmin
-                                          ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
-                                          : (isDark ? Colors.blue.shade300 : Colors.blue.shade700),
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 10,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Divider(
-                                height: 1, 
-                                thickness: 1,
-                                color: isDark ? Colors.white.withOpacity(0.06) : const Color(0xFFF1F5F9),
-                              ),
-                            ),
-
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      _buildInfoRow(Icons.history_rounded, 'Online: ${_formatDate(user.lastSignInTime)}', isDark),
-                                      const SizedBox(height: 6),
-                                      _buildInfoRow(Icons.app_registration_rounded, 'Tạo lúc: ${_formatDate(user.createdAt)}', isDark),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                if (user.uid == currentUid)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: theme.primaryColor.withOpacity(isDark ? 0.18 : 0.1),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      'Bạn',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark ? const Color(0xFF818CF8) : theme.primaryColor,
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'Phân quyền',
-                                        icon: Icon(Icons.shield_rounded, color: isDark ? const Color(0xFF818CF8) : theme.primaryColor, size: 20),
-                                        onPressed: () => _showRoleUpdateDialog(user),
-                                        style: IconButton.styleFrom(
-                                          backgroundColor: theme.primaryColor.withOpacity(isDark ? 0.15 : 0.08),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                          padding: const EdgeInsets.all(10),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      IconButton(
-                                        tooltip: 'Xóa người dùng',
-                                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
-                                        onPressed: () => _confirmDeleteUser(user),
-                                        style: IconButton.styleFrom(
-                                          backgroundColor: Colors.redAccent.withOpacity(isDark ? 0.15 : 0.08),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                          padding: const EdgeInsets.all(10),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                              ],
-                            ),
-                          ],
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                          itemCount: _displayedUsers.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          itemBuilder: (_, index) =>
+                              _buildUserCard(_displayedUsers[index], currentUid, isDark),
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-            ],
           ),
-        );
-  }
-
-  Widget _buildInfoRow(IconData icon, String text, bool isDark) {
-    return Row(
-      children: [
-        Icon(icon, size: 14, color: isDark ? Colors.white30 : Colors.grey.shade500),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.grey.shade600, fontWeight: FontWeight.w500),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildAmbientBackground(BuildContext context, bool isDark) {
-    return Stack(
-      children: [
-        Positioned(
-          top: -120,
-          left: -120,
-          width: 320,
-          height: 320,
-          child: Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  isDark
-                      ? const Color(0xFF6366F1).withOpacity(0.08)
-                      : const Color(0xFF3B82F6).withOpacity(0.05),
-                  isDark
-                      ? const Color(0xFF6366F1).withOpacity(0.005)
-                      : const Color(0xFF3B82F6).withOpacity(0.005),
-                  Colors.transparent,
-                ],
+  Widget _filterChip(String label, String key, bool isDark) {
+    final selected = _currentFilter == key;
+    final primary = AppColors.primary(isDark);
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: primary,
+      backgroundColor: AppColors.surface(isDark),
+      side: BorderSide(color: selected ? primary : AppColors.border(isDark)),
+      labelStyle: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: selected
+            ? (isDark ? const Color(0xFF1C1917) : Colors.white)
+            : AppColors.textPrimary(isDark),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      onSelected: (_) => _applyFilter(key),
+    );
+  }
+
+  Widget _buildUserCard(UserModel user, String? currentUid, bool isDark) {
+    final isAdmin = user.role == 'admin';
+    final isSelf = user.uid == currentUid;
+    final rawName = user.displayName?.trim() ?? '';
+    final displayName = rawName.isNotEmpty ? rawName : 'Chưa cập nhật tên';
+    final initialSource = rawName.isNotEmpty ? rawName : user.email.trim();
+    final initial = initialSource.isNotEmpty ? initialSource[0].toUpperCase() : '?';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface(isDark),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border(isDark)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: isAdmin
+                    ? AppColors.success.withOpacity(0.15)
+                    : AppColors.primarySoft(isDark),
+                child: Text(
+                  initial,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: isAdmin ? AppColors.success : AppColors.primary(isDark),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: -150,
-          right: -150,
-          width: 380,
-          height: 380,
-          child: Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  isDark
-                      ? const Color(0xFFEC4899).withOpacity(0.06)
-                      : const Color(0xFF818CF8).withOpacity(0.03),
-                  isDark
-                      ? const Color(0xFFEC4899).withOpacity(0.005)
-                      : const Color(0xFF818CF8).withOpacity(0.005),
-                  Colors.transparent,
-                ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: AppColors.textPrimary(isDark),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      user.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary(isDark)),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isAdmin
+                      ? AppColors.success.withOpacity(0.14)
+                      : AppColors.surfaceAlt(isDark),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  user.role.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: isAdmin ? AppColors.success : AppColors.textSecondary(isDark),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 10),
+          Divider(height: 1, color: AppColors.border(isDark)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Online: ${_formatDate(user.lastSignInTime)}',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted(isDark)),
+                    ),
+                    Text(
+                      'Tạo lúc: ${_formatDate(user.createdAt)}',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted(isDark)),
+                    ),
+                  ],
+                ),
+              ),
+              if (isSelf)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft(isDark),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Bạn',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary(isDark),
+                    ),
+                  ),
+                )
+              else ...[
+                IconButton(
+                  tooltip: 'Phân quyền',
+                  icon: Icon(Icons.shield_outlined, size: 20, color: AppColors.primary(isDark)),
+                  onPressed: () => _showRoleUpdateDialog(user),
+                ),
+                IconButton(
+                  tooltip: 'Xóa người dùng',
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.danger),
+                  onPressed: () => _confirmDeleteUser(user),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

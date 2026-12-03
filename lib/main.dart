@@ -7,6 +7,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 // Screens
 import 'screens/home_screen.dart';
+import 'screens/library_screen.dart';
+import 'screens/categories_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/search_results_screen.dart';
@@ -117,10 +119,12 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 0;
 
-  // Danh sách các màn hình chính (Đã bỏ HistoryScreen)
+  // 4 tab chính: Khám phá, Tủ sách, Thể loại, Cá nhân
   final List<Widget> _screens = const [
     HomeScreen(),
-    SettingsScreen(), // Chỉ còn lại Trang chủ (Index 0) và Cài đặt (Index 1)
+    LibraryScreen(),
+    CategoriesScreen(),
+    SettingsScreen(),
   ];
 
   void _onItemTapped(int index) {

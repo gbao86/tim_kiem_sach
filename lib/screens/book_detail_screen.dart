@@ -7,11 +7,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 import 'book_reader_screen.dart';
+import 'search_results_screen.dart';
 import '../api/truyenfull_scraper.dart';
 import '../models/book.dart';
-import '../widgets/loading_indicator.dart';
-import '../services/auth_service.dart';
 import '../models/favorite_book.dart';
+import '../services/auth_service.dart';
+import '../utils/theme_provider.dart';
 
 class BookDetailScreen extends StatefulWidget {
   final Book book;
@@ -24,11 +25,13 @@ class BookDetailScreen extends StatefulWidget {
 class _BookDetailScreenState extends State<BookDetailScreen> {
   bool _isFavorite = false;
   bool _isTogglingFavorite = false;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final Uuid _uuid = Uuid();
-  late Book _book;
+  bool _isDescriptionExpanded = false;
   bool _isLoadingTruyenFullDetails = false;
+
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final Uuid _uuid = const Uuid();
   final TruyenFullScraper _truyenFullScraper = TruyenFullScraper();
+  late Book _book;
 
   @override
   void initState() {
@@ -39,8 +42,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Future<void> _maybeLoadTruyenFullDetails() async {
-    if (_book.publisher != 'TruyenFull') return;
-    if (_book.previewLink.isEmpty) return;
+    if (_book.publisher != 'TruyenFull' || _book.previewLink.isEmpty) return;
 
     setState(() => _isLoadingTruyenFullDetails = true);
     try {
@@ -62,39 +64,34 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Future<void> _checkIfFavorite() async {
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final currentUser = authService.user;
+    final currentUser = Provider.of<AuthService>(context, listen: false).user;
+    if (currentUser == null) return;
 
-    if (currentUser != null) {
-      try {
-        final querySnapshot = await _firestore
-            .collection('users')
-            .doc(currentUser.uid)
-            .collection('favorites')
-            .where('bookId', isEqualTo: widget.book.id)
-            .limit(1)
-            .get();
+    try {
+      final querySnapshot = await _firestore
+          .collection('users')
+          .doc(currentUser.uid)
+          .collection('favorites')
+          .where('bookId', isEqualTo: widget.book.id)
+          .limit(1)
+          .get();
 
-        if (mounted) {
-          setState(() {
-            _isFavorite = querySnapshot.docs.isNotEmpty;
-          });
-        }
-      } catch (e) {
-        debugPrint('Lỗi kiểm tra trạng thái yêu thích: $e');
+      if (mounted) {
+        setState(() => _isFavorite = querySnapshot.docs.isNotEmpty);
       }
+    } catch (e) {
+      debugPrint('Lỗi kiểm tra trạng thái yêu thích: $e');
     }
   }
 
   Future<void> _toggleFavorite() async {
     if (_isTogglingFavorite) return;
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final currentUser = authService.user;
+    final currentUser = Provider.of<AuthService>(context, listen: false).user;
 
     if (currentUser == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bạn cần đăng nhập để thêm vào yêu thích.')),
+        const SnackBar(content: Text('Bạn cần đăng nhập để lưu sách yêu thích.')),
       );
       return;
     }
@@ -112,14 +109,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         final querySnapshot = await userFavoritesRef
             .where('bookId', isEqualTo: _book.id)
             .get();
-
         for (final doc in querySnapshot.docs) {
           await doc.reference.delete();
         }
         if (mounted) {
           setState(() => _isFavorite = false);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Đã xóa khỏi danh sách yêu thích')),
+            const SnackBar(content: Text('Đã xóa khỏi tủ sách yêu thích')),
           );
         }
       } else {
@@ -138,11 +134,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           );
           await userFavoritesRef.add(favoriteBook.toMap());
         }
-
         if (mounted) {
           setState(() => _isFavorite = true);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Đã thêm vào danh sách yêu thích')),
+            const SnackBar(content: Text('Đã lưu vào tủ sách yêu thích')),
           );
         }
       }
@@ -152,7 +147,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Không thể cập nhật danh sách yêu thích. Vui lòng thử lại.'),
-            backgroundColor: Colors.redAccent,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -163,99 +158,30 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   Future<void> _shareBook() async {
     try {
-      final String title = _book.title;
-      final String authors = _book.authors.isNotEmpty ? _book.authors.join(', ') : 'Tác giả không rõ';
-      final String description = _book.description.isNotEmpty
-          ? (_book.description.length > 200 ? '${_book.description.substring(0, 200)}...' : _book.description)
-          : 'Không có mô tả';
-      final String previewLink = _book.previewLink.isNotEmpty ? _book.previewLink : 'Không có liên kết';
-
-      final String shareText =
-          "Hãy xem cuốn sách này: '$title' của $authors.\n"
-          "Mô tả: $description\n"
-          "Link preview: $previewLink";
-
+      final authors = _book.authors.isNotEmpty ? _book.authors.join(', ') : 'Không rõ tác giả';
+      final desc = _book.description.length > 180
+          ? '${_book.description.substring(0, 180)}...'
+          : _book.description;
       await Share.share(
-        shareText,
-        subject: 'Đề xuất sách: $title',
+        '${_book.title} – $authors\n\n$desc\n\n${_book.previewLink}',
+        subject: _book.title,
       );
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi khi chia sẻ: $e')),
-      );
+      debugPrint('Lỗi chia sẻ sách: $e');
     }
   }
 
-  Future<void> _launchPreviewLink() async {
+  void _openReader() {
     if (_book.previewLink.isEmpty) {
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không có bản đọc thử cho cuốn sách này.')),
+        const SnackBar(content: Text('Cuốn sách này chưa hỗ trợ đọc trực tuyến.')),
       );
       return;
     }
-
-    String secureUrl = _book.previewLink;
-    if (secureUrl.startsWith('http://')) {
-      secureUrl = secureUrl.replaceFirst('http://', 'https://');
-    }
-
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => BookReaderScreen(
-          title: _book.title,
-          url: secureUrl,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoBlock(BuildContext context, IconData icon, String label, String value) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: isDark ? Colors.black.withOpacity(0.1) : Colors.black.withOpacity(0.02),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: Theme.of(context).primaryColor, size: 20),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: isDark ? const Color(0xE6FFFFFF) : const Color(0xFF1E293B),
-              ),
-            ),
-          ],
-        ),
+        builder: (_) => BookReaderScreen(title: _book.title, url: _book.previewLink),
       ),
     );
   }
@@ -263,395 +189,392 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = AppColors.primary(isDark);
+    final desc = _book.description.trim().isNotEmpty
+        ? _book.description.trim()
+        : 'Chưa có mô tả cho cuốn sách này.';
+    final isLongDesc = desc.length > 220;
+
     return Scaffold(
-      body: CustomScrollView(
+      backgroundColor: AppColors.bg(isDark),
+      appBar: AppBar(
+        backgroundColor: AppColors.bg(isDark),
+        title: const Text('Chi tiết sách'),
+        actions: [
+          IconButton(
+            tooltip: 'Chia sẻ',
+            icon: const Icon(Icons.ios_share_rounded, size: 21),
+            onPressed: _shareBook,
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 280.0,
-            floating: false,
-            pinned: true,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            flexibleSpace: FlexibleSpaceBar(
-              titlePadding: const EdgeInsetsDirectional.only(start: 56, end: 56, bottom: 16),
-              title: Text(
-                _book.title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  shadows: [
-                    Shadow(
-                      offset: Offset(0, 1),
-                      blurRadius: 4.0,
-                      color: Colors.black87,
-                    ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Header bìa sách nổi khối phong cách Editorial
+            _buildCoverHeader(isDark),
+            const SizedBox(height: 20),
+
+            // Tên sách & Tác giả
+            Text(
+              _book.title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary(isDark),
+                height: 1.25,
+                letterSpacing: -0.3,
               ),
-              background: Stack(
-                fit: StackFit.expand,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _book.authors.isNotEmpty ? _book.authors.join(', ') : 'Không rõ tác giả',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: primary,
+              ),
+            ),
+            if (_book.publisher.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${_book.publisher} • ${_book.publishedDate}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textMuted(isDark),
+                ),
+              ),
+            ],
+            const SizedBox(height: 22),
+
+            // Thanh thông số tối giản
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surface(isDark),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border(isDark)),
+              ),
+              child: Row(
                 children: [
-                  // Ambient blur background
-                  Positioned.fill(
-                    child: _book.thumbnail.isNotEmpty
-                        ? ImageFiltered(
-                            imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                            child: CachedNetworkImage(
-                              imageUrl: _book.thumbnail,
-                              fit: BoxFit.cover,
-                              color: Colors.black.withOpacity(0.35),
-                              colorBlendMode: BlendMode.srcOver,
-                              placeholder: (_, __) => Container(color: const Color(0xFF1E293B)),
-                              errorWidget: (_, __, ___) => Container(color: const Color(0xFF1E293B)),
-                            ),
-                          )
-                        : Container(
-                            decoration: const BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                            ),
-                          ),
+                  _buildStatCell(
+                    isDark: isDark,
+                    value: _book.rating > 0 ? _book.rating.toStringAsFixed(1) : '—',
+                    label: 'Đánh giá',
+                    icon: Icons.star_rounded,
+                    iconColor: AppColors.star,
                   ),
-                  // Dark gradient overlay
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.black.withOpacity(0.85),
-                        ],
-                      ),
-                    ),
+                  _statDivider(isDark),
+                  _buildStatCell(
+                    isDark: isDark,
+                    value: _book.pageCount > 0 ? '${_book.pageCount}' : '—',
+                    label: 'Số trang',
+                  ),
+                  _statDivider(isDark),
+                  _buildStatCell(
+                    isDark: isDark,
+                    value: _book.language.trim().isNotEmpty ? _book.language.toUpperCase() : 'VI',
+                    label: 'Ngôn ngữ',
+                  ),
+                  _statDivider(isDark),
+                  _buildStatCell(
+                    isDark: isDark,
+                    value: _book.publisher == 'TruyenFull' ? 'Truyện' : 'Google',
+                    label: 'Nguồn',
                   ),
                 ],
               ),
             ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.share_rounded, color: Colors.white),
-                onPressed: _shareBook,
+
+            if (_isLoadingTruyenFullDetails) ...[
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: primary),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Đang cập nhật thêm chi tiết...',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textMuted(isDark)),
+                  ),
+                ],
+              ),
+            ],
+
+            const SizedBox(height: 26),
+
+            // Phần Giới thiệu
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Giới thiệu',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary(isDark),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                desc,
+                maxLines: _isDescriptionExpanded ? null : 5,
+                overflow: _isDescriptionExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  color: AppColors.textSecondary(isDark),
+                  height: 1.65,
+                ),
+              ),
+            ),
+            if (isLongDesc)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => setState(() => _isDescriptionExpanded = !_isDescriptionExpanded),
+                  child: Text(
+                    _isDescriptionExpanded ? 'Thu gọn' : 'Xem thêm',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: primary,
+                    ),
+                  ),
+                ),
+              ),
+
+            if (_book.categories.isNotEmpty) ...[
+              const SizedBox(height: 22),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Thể loại',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary(isDark),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _book.categories.map((cat) {
+                    return ActionChip(
+                      label: Text(cat),
+                      backgroundColor: AppColors.surface(isDark),
+                      side: BorderSide(color: AppColors.border(isDark)),
+                      labelStyle: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textPrimary(isDark),
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SearchResultsScreen(query: cat),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+          decoration: BoxDecoration(
+            color: AppColors.surface(isDark),
+            border: Border(top: BorderSide(color: AppColors.border(isDark))),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: _toggleFavorite,
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    backgroundColor: _isFavorite ? AppColors.primarySoft(isDark) : null,
+                    side: BorderSide(
+                      color: _isFavorite ? primary : AppColors.border(isDark),
+                      width: 1.3,
+                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Icon(
+                    _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    color: _isFavorite ? primary : AppColors.textSecondary(isDark),
+                    size: 24,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: _openReader,
+                    icon: const Icon(Icons.menu_book_rounded, size: 20),
+                    label: Text(
+                      _book.previewLink.isNotEmpty ? 'Bắt đầu đọc' : 'Chưa có bản đọc',
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Title and Cover Layout
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Book Cover with glowing shadow
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: isDark ? Colors.black.withOpacity(0.4) : Colors.black.withOpacity(0.15),
-                              blurRadius: 16,
-                              spreadRadius: -2,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Hero(
-                          tag: 'book_cover_${_book.id}',
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: _book.thumbnail.isNotEmpty
-                                ? CachedNetworkImage(
-                                    imageUrl: _book.thumbnail,
-                                    width: 110,
-                                    height: 160,
-                                    fit: BoxFit.cover,
-                                    placeholder: (context, url) => Container(
-                                      width: 110,
-                                      height: 160,
-                                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                                      child: const Center(child: LoadingIndicator()),
-                                    ),
-                                    errorWidget: (context, url, error) => Container(
-                                      width: 110,
-                                      height: 160,
-                                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                                      child: const Icon(Icons.book_rounded, color: Colors.grey, size: 40),
-                                    ),
-                                  )
-                                : Container(
-                                    width: 110,
-                                    height: 160,
-                                    color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                                    child: const Icon(Icons.book_rounded, color: Colors.grey, size: 40),
-                                  ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 20),
-                      // Meta text fields
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _book.title,
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                height: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'Tác giả: ${_book.authors.isNotEmpty ? _book.authors.join(', ') : 'Đang cập nhật'}',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.white60 : const Color(0xFF475569),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Nhà XB: ${_book.publisher}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Xuất bản: ${_book.publishedDate}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  
-                  // Metadata Info Row (Cards)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _buildInfoBlock(
-                        context, 
-                        Icons.star_rounded, 
-                        'ĐÁNH GIÁ', 
-                        _book.rating > 0 ? '${_book.rating}/5.0' : 'N/A'
-                      ),
-                      const SizedBox(width: 8),
-                      _buildInfoBlock(
-                        context, 
-                        Icons.auto_stories_rounded, 
-                        'SỐ TRANG', 
-                        _book.pageCount > 0 ? '${_book.pageCount}' : 'N/A'
-                      ),
-                      const SizedBox(width: 8),
-                      _buildInfoBlock(
-                        context, 
-                        Icons.language_rounded, 
-                        'NGÔN NGỮ', 
-                        _book.language.trim().isNotEmpty ? _book.language.toUpperCase() : 'N/A'
-                      ),
-                      const SizedBox(width: 8),
-                      _buildInfoBlock(
-                        context, 
-                        Icons.source_rounded, 
-                        'NGUỒN', 
-                        _book.publisher == 'TruyenFull' ? 'Truyện Chữ' : 'Google'
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 28),
+        ),
+      ),
+    );
+  }
 
-                  if (_isLoadingTruyenFullDetails)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 20.0),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).primaryColor.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 16, 
-                              height: 16, 
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).primaryColor)
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              'Đang tải thêm chi tiết...',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(context).primaryColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  
-                  // Description Section
-                  Text(
-                    'Giới thiệu sách',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+  Widget _buildCoverHeader(bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 22),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt(isDark),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border(isDark)),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (_book.thumbnail.isNotEmpty)
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Opacity(
+                  opacity: isDark ? 0.18 : 0.14,
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: CachedNetworkImage(
+                      imageUrl: _book.thumbnail,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => const SizedBox.shrink(),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    _book.description.trim().isNotEmpty
-                        ? _book.description
-                        : 'Chưa có mô tả cho cuốn sách này.',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isDark ? Colors.white70 : const Color(0xFF334155),
-                      height: 1.6,
-                    ),
+                ),
+              ),
+            ),
+          Hero(
+            tag: 'book_cover_${_book.id}',
+            child: Container(
+              width: 146,
+              height: 218,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.5 : 0.22),
+                    blurRadius: 22,
+                    offset: const Offset(0, 12),
                   ),
-                  const SizedBox(height: 28),
-
-                  // Categories Wrap Section
-                  if (_book.categories.isNotEmpty) ...[
-                    Text(
-                      'Thể loại',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _book.categories.map((cat) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).primaryColor.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Theme.of(context).primaryColor.withOpacity(0.15),
-                            ),
-                          ),
-                          child: Text(
-                            cat,
-                            style: TextStyle(
-                              color: Theme.of(context).primaryColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 28),
-                  ],
-                  const SizedBox(height: 100), // Spacing for floating bottom bar
                 ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: _book.thumbnail.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: _book.thumbnail,
+                        width: 146,
+                        height: 218,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => _coverFallback(isDark),
+                        errorWidget: (_, __, ___) => _coverFallback(isDark),
+                      )
+                    : _coverFallback(isDark),
               ),
             ),
           ),
         ],
       ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0F172A).withOpacity(0.8) : Colors.white.withOpacity(0.9),
-          border: Border(
-            top: BorderSide(
-              color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9),
-              width: 1.2,
-            ),
-          ),
-        ),
-        child: SafeArea(
-          child: Row(
+    );
+  }
+
+  Widget _coverFallback(bool isDark) {
+    return Container(
+      width: 146,
+      height: 218,
+      color: AppColors.surface(isDark),
+      child: Icon(Icons.menu_book_rounded, size: 48, color: AppColors.textMuted(isDark)),
+    );
+  }
+
+  Widget _buildStatCell({
+    required bool isDark,
+    required String value,
+    required String label,
+    IconData? icon,
+    Color? iconColor,
+  }) {
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // Favorite button container
-              Container(
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: IconButton(
-                  onPressed: _toggleFavorite,
-                  icon: Icon(
-                    _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                    color: _isFavorite ? Colors.redAccent : (isDark ? Colors.white60 : const Color(0xFF475569)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              // Start reading gradient button
-              Expanded(
-                child: Container(
-                  height: 52,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: const LinearGradient(
-                      colors: [
-                        Color(0xFF3B82F6),
-                        Color(0xFF6366F1),
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF3B82F6).withOpacity(0.3),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      )
-                    ],
-                  ),
-                  child: ElevatedButton.icon(
-                    onPressed: _launchPreviewLink,
-                    icon: const Icon(Icons.auto_stories_rounded, color: Colors.white, size: 20),
-                    label: const Text(
-                      'BẮT ĐẦU ĐỌC',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold, 
-                        letterSpacing: 0.8,
-                        color: Colors.white,
-                        fontSize: 15,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: iconColor),
+                const SizedBox(width: 2),
+              ],
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary(isDark),
                   ),
                 ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11.5, color: AppColors.textMuted(isDark)),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _statDivider(bool isDark) {
+    return Container(
+      width: 1,
+      height: 28,
+      color: AppColors.border(isDark),
     );
   }
 }

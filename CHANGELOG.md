@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-04
+
+### 🎨 Thiết Kế Lại Toàn Bộ Giao Diện (Warm Paper – Modern Editorial Reading)
+- **Design System Material 3 thống nhất**: Áp dụng bảng màu Warm Paper (`#FAF8F5` / `#121214`) cùng màu nhấn Cam đất Terracotta (`#C85A32` / `#E07A52`), loại bỏ hoàn toàn AppBar gradient, nền kính mờ glassmorphism và đốm sáng nền rườm rà.
+- **Điều hướng 4 tab mới**: Nâng cấp `MainScreen` lên Material 3 `NavigationBar` gồm 4 tab: **Khám phá**, **Tủ sách** (`LibraryScreen` gộp *Yêu thích* & *Lịch sử*), **Thể loại** (`CategoriesScreen` phân nhóm khoa học có ô lọc nhanh), và **Cá nhân**.
+- **Trải nghiệm cốt lõi nâng cao**:
+  - `HomeScreen`: Lời chào theo khung giờ, avatar thật, nút chuyển nhanh Sáng/Tối, thanh thể loại cuộn ngang 1 tông màu, kệ sách bìa 2:3 kèm **Shimmer Skeleton** loading và bộ sưu tập chọn lọc.
+  - `SearchResultsScreen`: Ô tìm kiếm trực tiếp ngay trên AppBar, lọc theo nguồn (*Tất cả / Google Books / Truyện Chữ*) + thể loại, và nút chuyển đổi **Danh sách / Lưới 2 cột**.
+  - `BookDetailScreen`: Bố cục Editorial với bìa sách nổi khối giữa trang, thanh thông số ngang tối giản, mô tả *Xem thêm / Thu gọn* và chip thể loại bấm tìm nhanh.
+  - `BookReaderScreen`: Thêm **Immersive Mode** (ẩn/hiện thanh công cụ đọc), 3 chế độ giấy đọc (**Sáng / Sepia giấy vàng / Tối**) và nút tăng giảm cỡ chữ (`A-` / `A+`).
+  - `LoginScreen` & `SettingsScreen`: Đồng bộ hoàn toàn Light & Dark Mode theo Warm Paper.
+  - **Admin Dashboard**: Chuyển toàn bộ 4 màn hình quản trị sang phong cách Clean Dashboard có KPI cards, ô tìm nhanh người dùng, bộ lọc chip và Material 3 dialogs.
+
+### 🚀 CI/CD & Tự Động Hóa (GitHub Actions)
+- Thêm workflow `.github/workflows/release-android.yml` tự động chạy test, build file Android (`.apk` & `.aab`) có gắn version vào tên asset (`tim-kiem-sach-v<version>-android.apk/.aab`) và tạo GitHub Release với nội dung tự trích xuất từ `CHANGELOG.md`.
+
+---
+
 ## [0.3.2] - 2026-12-04
 
 ### 🛡️ Bảo mật & Cloud Functions (Security & Backend)
