@@ -110,7 +110,7 @@ jobs:
           flutter pub get
           flutter test
 
-      - name: Build Android APK & App Bundle
+      - name: Build Android APKs (Split ABI + Universal)
         env:
           GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
         run: |
@@ -118,16 +118,17 @@ jobs:
           if [ -n "$GOOGLE_BOOKS_API_KEY" ]; then
             DART_DEFINE_ARGS="--dart-define=GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY}"
           fi
+          flutter build apk --release --split-per-abi $DART_DEFINE_ARGS
           flutter build apk --release $DART_DEFINE_ARGS
-          flutter build appbundle --release $DART_DEFINE_ARGS
 
       - name: Rename release artifacts with version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p release-assets
-          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/tim-kiem-sach-v${VERSION}-android.apk"
-          cp build/app/outputs/bundle/release/app-release.aab "release-assets/tim-kiem-sach-v${VERSION}-android.aab"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-assets/TimKiemSach_v${VERSION}_arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-assets/TimKiemSach_v${VERSION}_armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/TimKiemSach_v${VERSION}_universal.apk"
           ls -lh release-assets/
 
       - name: Create GitHub Release
@@ -139,5 +140,6 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            release-assets/tim-kiem-sach-v${{ steps.version.outputs.version }}-android.apk
-            release-assets/tim-kiem-sach-v${{ steps.version.outputs.version }}-android.aab
+            release-assets/TimKiemSach_v${{ steps.version.outputs.version }}_arm64-v8a.apk
+            release-assets/TimKiemSach_v${{ steps.version.outputs.version }}_armeabi-v7a.apk
+            release-assets/TimKiemSach_v${{ steps.version.outputs.version }}_universal.apk

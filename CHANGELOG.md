@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Admin Dashboard**: Chuyển toàn bộ 4 màn hình quản trị sang phong cách Clean Dashboard có KPI cards, ô tìm nhanh người dùng, bộ lọc chip và Material 3 dialogs.
 
 ### 🚀 CI/CD & Tự Động Hóa (GitHub Actions)
-- Thêm workflow `.github/workflows/release-android.yml` tự động chạy test, build file Android (`.apk` & `.aab`) có gắn version vào tên asset (`tim-kiem-sach-v<version>-android.apk/.aab`) và tạo GitHub Release với nội dung tự trích xuất từ `CHANGELOG.md`.
+- Thêm workflow `.github/workflows/release-android.yml` tự động chạy test, build 3 bản APK (`TimKiemSach_v<version>_arm64-v8a.apk`, `TimKiemSach_v<version>_armeabi-v7a.apk`, `TimKiemSach_v<version>_universal.apk`) và tạo GitHub Release với nội dung tự trích xuất từ `CHANGELOG.md`.
 
 ---
 
