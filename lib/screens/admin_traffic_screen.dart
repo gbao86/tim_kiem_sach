@@ -20,7 +20,7 @@ class AdminTrafficScreen extends StatefulWidget {
   _AdminTrafficScreenState createState() => _AdminTrafficScreenState();
 }
 
-class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTickerProviderStateMixin {
+class _AdminTrafficScreenState extends State<AdminTrafficScreen> {
   bool _isLoading = true;
   bool _isAdmin = false;
 
@@ -40,13 +40,17 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
 
   Future<void> _initializeData() async {
     await _checkAdminStatus();
-    if (_isAdmin) {
-      await _fetchUserMap();
-      await Future.wait([
-        _fetchRawAnalyticsData(),
-        _fetchFavoriteBooks(),
-      ]);
-    }
+    if (!mounted || !_isAdmin) return;
+    await _refreshAllData();
+  }
+
+  Future<void> _refreshAllData() async {
+    await _fetchUserMap();
+    if (!mounted) return;
+    await Future.wait([
+      _fetchRawAnalyticsData(),
+      _fetchFavoriteBooks(),
+    ]);
   }
 
   Future<void> _checkAdminStatus() async {
@@ -77,6 +81,7 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
   }
 
   Future<void> _fetchRawAnalyticsData() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final results = await Future.wait([
@@ -148,24 +153,24 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
 
   void _onFilterChanged(TimeFilter filter) {
     if (_selectedFilter != filter) {
-      setState(() {
-        _selectedFilter = filter;
-        _isLoading = true;
-      });
-      Future.delayed(const Duration(milliseconds: 300), () => _aggregateData());
+      _selectedFilter = filter;
+      _aggregateData();
     }
   }
 
   Future<void> _fetchFavoriteBooks() async {
     try {
-      final querySnapshot = await FirebaseFirestore.instance.collectionGroup('favorites').orderBy('title').get();
+      final querySnapshot = await FirebaseFirestore.instance.collectionGroup('favorites').get();
       final List<Map<String, dynamic>> fetchedBooks = [];
       for (var doc in querySnapshot.docs) {
-        final data = doc.data();
-        String userId = data['userId'] as String? ?? '';
+        final data = Map<String, dynamic>.from(doc.data());
+        String userId = (data['userId'] as String?) ??
+            (doc.reference.parent.parent != null ? doc.reference.parent.parent!.id : '');
         data['userName'] = userId.isNotEmpty ? (_userMap[userId] ?? userId) : 'Khách';
         fetchedBooks.add(data);
       }
+      fetchedBooks.sort((a, b) =>
+          ((a['title'] as String?) ?? '').toLowerCase().compareTo(((b['title'] as String?) ?? '').toLowerCase()));
       if (mounted) setState(() => _favoriteBooks = fetchedBooks);
     } catch (e) {
       debugPrint('Error fetching favorites: $e');
@@ -191,7 +196,14 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
   Future<List<Map<String, dynamic>>> _fetchQueries(DateTime date) async {
     return _allSearchDetails.where((e) {
       final t = e['timestamp'] as DateTime;
-      return t.year == date.year && t.month == date.month && t.day == date.day;
+      switch (_selectedFilter) {
+        case TimeFilter.year:
+          return t.year == date.year;
+        case TimeFilter.month:
+          return t.year == date.year && t.month == date.month;
+        case TimeFilter.day:
+          return t.year == date.year && t.month == date.month && t.day == date.day;
+      }
     }).toList();
   }
 
@@ -250,44 +262,52 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
                   const SizedBox(height: 16),
                   const Divider(),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.maxFinite,
-                    height: 350,
-                    child: FutureBuilder<List<Map<String, dynamic>>>(
-                      future: _fetchQueries(selectedDate),
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
-                          return const Center(child: LoadingIndicator());
-                        }
-                        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                          return const Center(child: Text('Không có dữ liệu tìm kiếm.'));
-                        }
-                        return ListView.separated(
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: snapshot.data!.length,
-                          separatorBuilder: (_, __) => Divider(color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9)),
-                          itemBuilder: (context, index) {
-                            final data = snapshot.data![index];
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).primaryColor.withOpacity(0.08),
-                                  borderRadius: BorderRadius.circular(10),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.5,
+                    ),
+                    child: SizedBox(
+                      width: double.maxFinite,
+                      child: FutureBuilder<List<Map<String, dynamic>>>(
+                        future: _fetchQueries(selectedDate),
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState == ConnectionState.waiting) {
+                            return const Center(child: LoadingIndicator());
+                          }
+                          if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                            return const Center(child: Text('Không có dữ liệu tìm kiếm.'));
+                          }
+                          return ListView.separated(
+                            shrinkWrap: true,
+                            physics: const BouncingScrollPhysics(),
+                            itemCount: snapshot.data!.length,
+                            separatorBuilder: (_, __) => Divider(color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF1F5F9)),
+                            itemBuilder: (context, index) {
+                              final data = snapshot.data![index];
+                              final timeFormat = _selectedFilter == TimeFilter.day
+                                  ? 'HH:mm'
+                                  : 'dd/MM HH:mm';
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).primaryColor.withOpacity(0.08),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(Icons.search_rounded, color: Theme.of(context).primaryColor, size: 18),
                                 ),
-                                child: Icon(Icons.search_rounded, color: Theme.of(context).primaryColor, size: 18),
-                              ),
-                              title: Text(data['query'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                              subtitle: Text('User: ${data['userName']}', style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF64748B), fontSize: 12)),
-                              trailing: Text(
-                                DateFormat('HH:mm').format(data['timestamp']),
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                              ),
-                            );
-                          },
-                        );
-                      },
+                                title: Text(data['query'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                subtitle: Text('User: ${data['userName']}', style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF64748B), fontSize: 12)),
+                                trailing: Text(
+                                  DateFormat(timeFormat).format(data['timestamp']),
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -463,9 +483,11 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
         children: [
           _buildAmbientBackground(context, isDark),
           RefreshIndicator(
-            onRefresh: _fetchRawAnalyticsData,
+            onRefresh: _refreshAllData,
             child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -551,10 +573,12 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
                           width: max(MediaQuery.of(context).size.width - 64, _analytics.length * 68.0),
                           height: 250,
                           child: LineChart(LineChartData(
+                            minY: 0,
+                            maxY: maxY,
                             gridData: FlGridData(
                               show: true,
                               drawVerticalLine: false,
-                              horizontalInterval: maxY / 4,
+                              horizontalInterval: max(1, (maxY / 4).ceilToDouble()),
                               getDrawingHorizontalLine: (_) => FlLine(
                                 color: isDark ? Colors.white.withOpacity(0.08) : Colors.black12,
                                 strokeWidth: 1,
@@ -567,10 +591,14 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
                                 sideTitles: SideTitles(
                                   showTitles: true,
                                   reservedSize: 32,
-                                  getTitlesWidget: (v, _) => Text(
-                                    v.toInt().toString(),
-                                    style: TextStyle(color: theme.hintColor, fontSize: 10),
-                                  ),
+                                  interval: max(1, (maxY / 4).ceilToDouble()),
+                                  getTitlesWidget: (v, _) {
+                                    if (v != v.roundToDouble()) return const SizedBox.shrink();
+                                    return Text(
+                                      v.toInt().toString(),
+                                      style: TextStyle(color: theme.hintColor, fontSize: 10),
+                                    );
+                                  },
                                 ),
                               ),
                               bottomTitles: AxisTitles(
@@ -595,6 +623,7 @@ class _AdminTrafficScreenState extends State<AdminTrafficScreen> with SingleTick
                               LineChartBarData(
                                 spots: _analytics.asMap().entries.map((e) => FlSpot(e.key.toDouble(), e.value.searchCount.toDouble())).toList(),
                                 isCurved: true,
+                                preventCurveOverShooting: true,
                                 color: Colors.blueAccent,
 
                                 barWidth: 4,

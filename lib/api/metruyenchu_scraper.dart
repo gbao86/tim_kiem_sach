@@ -12,7 +12,7 @@ class MetruyenchuScraper {
 
   /// Chuyển đổi tên tiếng Việt thành slug (không dấu, gạch ngang)
   String _toSlug(String input) {
-    var str = input.toLowerCase();
+    var str = input.trim().toLowerCase();
     str = str.replaceAll(RegExp(r'[àáạảãâầấậẩẫăằắặẳẵ]'), 'a');
     str = str.replaceAll(RegExp(r'[èéẹẻẽêềếệểễ]'), 'e');
     str = str.replaceAll(RegExp(r'[ìíịỉĩ]'), 'i');
@@ -21,8 +21,8 @@ class MetruyenchuScraper {
     str = str.replaceAll(RegExp(r'[ỳýỵỷỹ]'), 'y');
     str = str.replaceAll(RegExp(r'[đ]'), 'd');
     str = str.replaceAll(RegExp(r'[^a-z0-9\s-]'), '');
-    str = str.replaceAll(RegExp(r'\s+'), '-');
-    return str;
+    str = str.replaceAll(RegExp(r'[\s-]+'), '-');
+    return str.replaceAll(RegExp(r'^-+|-+$'), '');
   }
 
   Future<List<Book>> searchBooks(String query, {int page = 1, bool isGenre = false}) async {
@@ -43,17 +43,24 @@ class MetruyenchuScraper {
         var document = parser.parse(response.body);
         var bookElements = document.querySelectorAll('li.border-b');
 
+        final baseUri = Uri.parse(baseUrl);
         for (var element in bookElements) {
           var titleElement = element.querySelector('h3 a');
           String title = titleElement?.text.trim() ?? 'Không có tiêu đề';
-          String detailUrl = titleElement?.attributes['href'] ?? '';
-          if (!detailUrl.startsWith('http')) detailUrl = '$baseUrl$detailUrl';
+          String rawHref = titleElement?.attributes['href']?.trim() ?? '';
+          if (rawHref.isEmpty) continue;
+
+          final resolvedUri = baseUri.resolve(rawHref);
+          final segments = resolvedUri.pathSegments.where((s) => s.isNotEmpty).toList();
+          if (segments.isEmpty) continue;
+          final String detailUrl = resolvedUri.toString();
 
           var authorElement = element.querySelector('.text-gray-600');
           String author = authorElement?.text.trim() ?? 'Đang cập nhật';
 
           var coverElement = element.querySelector('img');
-          String coverUrl = coverElement?.attributes['src'] ?? '';
+          String rawCover = coverElement?.attributes['src']?.trim() ?? '';
+          String coverUrl = rawCover.isNotEmpty ? baseUri.resolve(rawCover).toString() : '';
 
           var descElement = element.querySelector('.line-clamp-2');
           String description = descElement?.text.trim() ?? 'Đang cập nhật mô tả...';
@@ -63,22 +70,20 @@ class MetruyenchuScraper {
           List<String> categories = catElements.map((e) => e.text.trim()).toList();
           if (categories.isEmpty) categories = [isGenre ? query : 'Truyện Chữ'];
 
-          if (detailUrl.isNotEmpty) {
-            books.add(Book(
-              id: 'mtc_${Uri.parse(detailUrl).pathSegments.last}',
-              title: title,
-              authors: [author],
-              description: description,
-              thumbnail: coverUrl,
-              previewLink: detailUrl,
-              rating: 0.0,
-              pageCount: 0,
-              publishedDate: 'Mê Truyện Chữ',
-              categories: categories,
-              publisher: 'MeTruyenChu',
-              language: 'vi',
-            ));
-          }
+          books.add(Book(
+            id: 'mtc_${segments.last}',
+            title: title,
+            authors: [author],
+            description: description,
+            thumbnail: coverUrl,
+            previewLink: detailUrl,
+            rating: 0.0,
+            pageCount: 0,
+            publishedDate: 'Mê Truyện Chữ',
+            categories: categories,
+            publisher: 'MeTruyenChu',
+            language: 'vi',
+          ));
         }
       }
     } catch (e) {

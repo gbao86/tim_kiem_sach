@@ -67,20 +67,21 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     }
   }
 
-  void _applyLocalFilter() {
-    setState(() {
-      if (_selectedCategory == null) {
-        _filteredBooks = List.from(_allBooks);
-      } else {
-        _filteredBooks = _allBooks.where((book) {
-          return book.categories.any((cat) => 
+  int _requestId = 0;
+
+  void _updateFilteredBooks() {
+    if (_selectedCategory == null) {
+      _filteredBooks = List.from(_allBooks);
+    } else {
+      _filteredBooks = _allBooks.where((book) {
+        return book.categories.any((cat) =>
             cat.toLowerCase().contains(_selectedCategory!.toLowerCase()));
-        }).toList();
-      }
-    });
+      }).toList();
+    }
   }
 
   Future<void> _loadInitial() async {
+    final int currentRequest = ++_requestId;
     setState(() {
       _isInitialLoading = true;
       _errorMessage = null;
@@ -102,34 +103,68 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
         googleQuery = 'subject:${widget.categorySearchKey}';
       }
 
+      bool googleFailed = false;
+      bool truyenFailed = false;
+
       // Tăng maxResults cho Google Books ở lần đầu để đảm bảo nó xuất hiện
       final results = await Future.wait([
-        _googleApi.searchBooks(googleQuery, startIndex: 0, maxResults: 20).catchError((e) => <Book>[]),
-        _truyenFullScraper.searchBooks(scraperQuery, page: 1, isGenre: isGenreSearch, categorySearchKey: widget.categorySearchKey).catchError((e) => <Book>[]),
+        _googleApi.searchBooks(googleQuery, startIndex: 0, maxResults: 20).catchError((e) {
+          googleFailed = true;
+          debugPrint('Google Books error: $e');
+          return <Book>[];
+        }),
+        _truyenFullScraper
+            .searchBooks(
+              scraperQuery,
+              page: 1,
+              isGenre: isGenreSearch,
+              categorySearchKey: widget.categorySearchKey,
+            )
+            .catchError((e) {
+          truyenFailed = true;
+          debugPrint('TruyenFull error: $e');
+          return <Book>[];
+        }),
       ]);
+
+      if (!mounted || currentRequest != _requestId) return;
 
       final List<Book> googleBooks = results[0];
       final List<Book> truyenBooks = results[1];
 
-      // Sắp xếp xen kẽ: 1 Sách - 1 Truyện để người dùng thấy đa dạng nguồn ngay lập tức
+      if (googleFailed && truyenFailed) {
+        setState(() {
+          _errorMessage = 'Không thể tải dữ liệu sách. Vui lòng kiểm tra kết nối mạng và thử lại.';
+        });
+        return;
+      }
+
+      // Sắp xếp xen kẽ và khử trùng lặp theo book.id
       final List<Book> merged = [];
+      final Set<String> seenIds = {};
       int i = 0, j = 0;
       while (i < googleBooks.length || j < truyenBooks.length) {
-        if (i < googleBooks.length) merged.add(googleBooks[i++]);
-        if (j < truyenBooks.length) merged.add(truyenBooks[j++]);
+        if (i < googleBooks.length) {
+          final b = googleBooks[i++];
+          if (b.id.isEmpty || seenIds.add(b.id)) merged.add(b);
+        }
+        if (j < truyenBooks.length) {
+          final b = truyenBooks[j++];
+          if (b.id.isEmpty || seenIds.add(b.id)) merged.add(b);
+        }
       }
-      
+
       _googleStartIndex = googleBooks.length;
       _truyenPage = 2;
 
       _googleExhausted = googleBooks.isEmpty || googleBooks.length < 20;
       _truyenExhausted = truyenBooks.isEmpty;
 
-      // Lần đầu tiên hiển thị toàn bộ 40-50 kết quả thay vì batch size nhỏ
-      _allBooks = merged;
-      _applyLocalFilter();
-
-      _hasMore = !_googleExhausted || !_truyenExhausted;
+      setState(() {
+        _allBooks = merged;
+        _updateFilteredBooks();
+        _hasMore = !_googleExhausted || !_truyenExhausted;
+      });
 
       try {
         await _databaseService.saveSearchHistory(widget.query, _allBooks.length);
@@ -137,9 +172,11 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
         debugPrint('Error saving search history: $e');
       }
     } catch (e) {
-      _errorMessage = e.toString();
+      if (mounted && currentRequest == _requestId) {
+        setState(() => _errorMessage = e.toString());
+      }
     } finally {
-      if (mounted) {
+      if (mounted && currentRequest == _requestId) {
         setState(() => _isInitialLoading = false);
       }
     }
@@ -147,53 +184,64 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
   Future<void> _loadMore() async {
     if (!_hasMore || _isLoadingMore || _isInitialLoading) return;
+    final int currentRequest = _requestId;
     setState(() => _isLoadingMore = true);
-    
+
     try {
       String googleQuery = widget.query;
       bool isGenreSearch = widget.categorySearchKey != null;
       if (isGenreSearch) googleQuery = 'subject:${widget.categorySearchKey}';
-      
+
       final List<Book> nextBatch = [];
 
       // Tải song song từ các nguồn chưa cạn kiệt
       final List<Future<List<Book>>> futures = [];
-      if (!_googleExhausted) {
+      final bool fetchGoogle = !_googleExhausted;
+      final bool fetchTruyen = !_truyenExhausted;
+
+      if (fetchGoogle) {
         futures.add(_googleApi.searchBooks(googleQuery, startIndex: _googleStartIndex, maxResults: 15));
       }
-      if (!_truyenExhausted) {
+      if (fetchTruyen) {
         futures.add(_truyenFullScraper.searchBooks(
-          widget.query, 
-          page: _truyenPage, 
+          widget.query,
+          page: _truyenPage,
           isGenre: isGenreSearch,
           categorySearchKey: widget.categorySearchKey,
         ));
       }
 
       final results = await Future.wait(futures.map((f) => f.catchError((e) => <Book>[])));
+      if (!mounted || currentRequest != _requestId) return;
 
       int resultIdx = 0;
-      if (!_googleExhausted) {
+      if (fetchGoogle) {
         final books = results[resultIdx++];
         nextBatch.addAll(books);
         _googleStartIndex += books.length;
         if (books.length < 15) _googleExhausted = true;
       }
-      if (!_truyenExhausted) {
+      if (fetchTruyen) {
         final books = results[resultIdx++];
         nextBatch.addAll(books);
         _truyenPage++;
         if (books.isEmpty) _truyenExhausted = true;
       }
 
-      if (nextBatch.isNotEmpty) {
-        _allBooks.addAll(nextBatch);
-        _applyLocalFilter();
-      }
+      final existingIds = _allBooks.map((b) => b.id).where((id) => id.isNotEmpty).toSet();
+      final uniqueNew = nextBatch.where((b) => b.id.isEmpty || existingIds.add(b.id)).toList();
 
-      _hasMore = !_googleExhausted || !_truyenExhausted;
+      setState(() {
+        if (uniqueNew.isNotEmpty) {
+          _allBooks.addAll(uniqueNew);
+          _updateFilteredBooks();
+        }
+        _hasMore = !_googleExhausted || !_truyenExhausted;
+      });
     } finally {
-      if (mounted) setState(() => _isLoadingMore = false);
+      if (mounted && currentRequest == _requestId) {
+        setState(() => _isLoadingMore = false);
+      }
     }
   }
 
@@ -270,7 +318,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
               onSelected: (selected) {
                 setState(() {
                   _selectedCategory = selected ? category : null;
-                  _applyLocalFilter();
+                  _updateFilteredBooks();
                 });
               },
             ),
@@ -353,6 +401,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     }
     
     if (_filteredBooks.isEmpty) {
+      final bool hasFilter = _selectedCategory != null;
       return Center(
         child: Container(
           margin: const EdgeInsets.all(24),
@@ -381,7 +430,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.filter_list_off_rounded,
+                  hasFilter ? Icons.filter_list_off_rounded : Icons.search_off_rounded,
                   size: 48,
                   color: Theme.of(context).primaryColor,
                 ),
@@ -397,7 +446,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Không tìm thấy cuốn sách nào khớp với bộ lọc thể loại của bạn.',
+                hasFilter
+                    ? 'Không tìm thấy cuốn sách nào khớp với bộ lọc thể loại của bạn.'
+                    : 'Không tìm thấy kết quả nào cho "${widget.query}". Hãy thử từ khóa khác.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -406,14 +457,23 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
-                onPressed: () {
-                  setState(() {
-                    _selectedCategory = null;
-                    _applyLocalFilter();
-                  });
-                },
-                icon: const Icon(Icons.clear_rounded, color: Colors.white, size: 18),
-                label: const Text('Xóa bộ lọc', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                onPressed: hasFilter
+                    ? () {
+                        setState(() {
+                          _selectedCategory = null;
+                          _updateFilteredBooks();
+                        });
+                      }
+                    : _loadInitial,
+                icon: Icon(
+                  hasFilter ? Icons.clear_rounded : Icons.refresh_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                label: Text(
+                  hasFilter ? 'Xóa bộ lọc' : 'Thử lại',
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Theme.of(context).primaryColor,
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),

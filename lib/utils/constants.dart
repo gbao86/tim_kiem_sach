@@ -12,7 +12,7 @@ class Constants {
   static const String historyCollection = 'search_history';
 
   // Shared Preferences keys
-  static const String keyDarkMode = 'dark_mode';
+  static const String keyDarkMode = 'theme_mode';
   static const String keyIsLoggedIn = 'is_logged_in';
 
   // Error messages

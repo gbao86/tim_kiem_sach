@@ -13,7 +13,7 @@ class GoogleBooksApi {
   static String? _apiKeyCache;
 
   Future<String?> _getApiKey() async {
-    if (_apiKeyCache != null) return _apiKeyCache;
+    if (_apiKeyCache != null && _apiKeyCache!.isNotEmpty) return _apiKeyCache;
 
     // 1. Try reading from local .env first (for local development)
     try {
@@ -34,8 +34,9 @@ class GoogleBooksApi {
           .get()
           .timeout(const Duration(seconds: 2));
       if (doc.exists && doc.data() != null) {
-        _apiKeyCache = doc.data()?['api_key'] as String?;
-        if (_apiKeyCache != null && _apiKeyCache!.isNotEmpty) {
+        final remoteKey = doc.data()?['api_key'] as String?;
+        if (remoteKey != null && remoteKey.isNotEmpty) {
+          _apiKeyCache = remoteKey;
           return _apiKeyCache;
         }
       }
@@ -57,10 +58,11 @@ class GoogleBooksApi {
       return [];
     }
 
+    final int safeStartIndex = startIndex < 0 ? 0 : startIndex;
     final int count = (maxResults ?? this.maxResults).clamp(1, 40);
     final encodedQuery = Uri.encodeComponent(query);
     final apiKey = await _getApiKey();
-    final url = '$baseUrl?q=$encodedQuery&startIndex=$startIndex&maxResults=$count' +
+    final url = '$baseUrl?q=$encodedQuery&startIndex=$safeStartIndex&maxResults=$count' +
         (apiKey != null && apiKey.isNotEmpty ? '&key=$apiKey' : '');
 
     try {
@@ -85,7 +87,8 @@ class GoogleBooksApi {
 
   Future<Book> getBookDetails(String bookId) async {
     final apiKey = await _getApiKey();
-    final url = '$baseUrl/$bookId' +
+    final encodedId = Uri.encodeComponent(bookId);
+    final url = '$baseUrl/$encodedId' +
         (apiKey != null && apiKey.isNotEmpty ? '?key=$apiKey' : '');
 
     try {

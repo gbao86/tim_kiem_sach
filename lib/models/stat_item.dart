@@ -16,8 +16,8 @@ class StatItem {
 
   factory StatItem.fromMap(Map<String, dynamic> map) {
     return StatItem(
-      name: map['name'] as String,
-      count: map['count'] as int,
+      name: (map['name'] as String?) ?? '',
+      count: (map['count'] as num?)?.toInt() ?? 0,
     );
   }
 }

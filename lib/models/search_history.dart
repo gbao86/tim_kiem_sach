@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class SearchHistory {
   final String id;
   final String query;
@@ -12,15 +14,23 @@ class SearchHistory {
   });
 
   factory SearchHistory.fromJson(Map<String, dynamic> json) {
+    final rawTs = json['timestamp'];
+    DateTime parsedTs;
+    if (rawTs is DateTime) {
+      parsedTs = rawTs;
+    } else if (rawTs is Timestamp) {
+      parsedTs = rawTs.toDate();
+    } else if (rawTs != null) {
+      parsedTs = DateTime.tryParse(rawTs.toString()) ?? DateTime.now();
+    } else {
+      parsedTs = DateTime.now();
+    }
+
     return SearchHistory(
-      id: json['id'],
-      query: json['query'],
-      timestamp: (json['timestamp'] != null)
-          ? (json['timestamp'] is DateTime
-          ? json['timestamp']
-          : DateTime.parse(json['timestamp'].toString()))
-          : DateTime.now(),
-      resultCount: json['resultCount'] ?? 0,
+      id: (json['id'] as String?) ?? '',
+      query: (json['query'] as String?) ?? '',
+      timestamp: parsedTs,
+      resultCount: (json['resultCount'] as num?)?.toInt() ?? 0,
     );
   }
 

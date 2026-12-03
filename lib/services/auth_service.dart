@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -9,6 +10,8 @@ class AuthService with ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  StreamSubscription<User?>? _authSubscription;
+  final Map<String, Future<String>> _inFlightEnsureFutures = {};
   User? _user;
   bool _isLoading = false;
 
@@ -20,7 +23,7 @@ class AuthService with ChangeNotifier {
   AuthService() {
     // Mỗi khi phiên đăng nhập thay đổi (đăng nhập / mở app đã có phiên / đăng xuất):
     // đồng bộ document `users/{uid}` trên Firestore và cập nhật [_firestoreRole].
-    _auth.authStateChanges().listen((User? user) {
+    _authSubscription = _auth.authStateChanges().listen((User? user) {
       _user = user;
       if (user == null) {
         _firestoreRole = null;
@@ -34,6 +37,12 @@ class AuthService with ChangeNotifier {
     });
   }
 
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
+
   User? get user => _user;
   bool get isLoggedIn => _user != null;
   bool get isLoading => _isLoading;
@@ -45,14 +54,32 @@ class AuthService with ChangeNotifier {
   bool get isRoleReady => !isLoggedIn || _firestoreRole != null;
 
   Future<void> _syncFirestoreRoleAfterEnsure(User user) async {
-    final role = await _ensureUserDocumentExists(user);
-    if (_user?.uid != user.uid) return;
-    _firestoreRole = role;
-    notifyListeners();
+    try {
+      final role = await _ensureUserDocumentExists(user);
+      if (_user?.uid != user.uid) return;
+      _firestoreRole = role;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Lỗi đồng bộ role Firestore: $e');
+      if (_user?.uid != user.uid) return;
+      _firestoreRole ??= 'user';
+      notifyListeners();
+    }
   }
 
   /// Tạo/cập nhật doc `users/{uid}`; user mới → `role: user`. Trả về role sau khi ghi (đọc lại từ server).
-  Future<String> _ensureUserDocumentExists(User user) async {
+  Future<String> _ensureUserDocumentExists(User user) {
+    final existing = _inFlightEnsureFutures[user.uid];
+    if (existing != null) return existing;
+
+    final future = _ensureUserDocumentExistsImpl(user).whenComplete(() {
+      _inFlightEnsureFutures.remove(user.uid);
+    });
+    _inFlightEnsureFutures[user.uid] = future;
+    return future;
+  }
+
+  Future<String> _ensureUserDocumentExistsImpl(User user) async {
     final userDocRef = _firestore.collection('users').doc(user.uid);
     final userDocSnapshot = await userDocRef.get();
 
@@ -173,7 +200,11 @@ class AuthService with ChangeNotifier {
       _isLoading = true;
       notifyListeners();
 
-      await _googleSignIn.signOut();
+      try {
+        await _googleSignIn.signOut();
+      } catch (e) {
+        debugPrint('GoogleSignIn signOut error (ignored): $e');
+      }
       await _auth.signOut();
 
       _isLoading = false;
@@ -186,8 +217,12 @@ class AuthService with ChangeNotifier {
   }
 
   Future<void> _updateLoginStatus(bool isLoggedIn) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('is_logged_in', isLoggedIn);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('is_logged_in', isLoggedIn);
+    } catch (e) {
+      debugPrint('Lỗi lưu trạng thái đăng nhập: $e');
+    }
   }
 
   Future<bool> isAdmin() async {
@@ -203,32 +238,35 @@ class AuthService with ChangeNotifier {
     try {
       DocumentSnapshot userDoc = await _firestore.collection('users').doc(currentUser.uid).get();
       if (userDoc.exists) {
-        final userData = userDoc.data() as Map<String, dynamic>;
-        return userData['role'] == 'admin';
+        final userData = userDoc.data() as Map<String, dynamic>?;
+        return userData?['role'] == 'admin';
       }
       return false;
     } catch (e) {
-      print("Lỗi khi kiểm tra vai trò admin: $e");
+      debugPrint("Lỗi khi kiểm tra vai trò admin: $e");
       return false;
     }
   }
 
   Future<UserModel?> getCurrentUser() async {
-    if (_user != null) {
+    if (_user == null) return null;
+    try {
       DocumentSnapshot doc = await _firestore.collection('users').doc(_user!.uid).get();
       if (doc.exists) {
-        return UserModel.fromMap(doc.data() as Map<String, dynamic>);
+        final data = doc.data() as Map<String, dynamic>?;
+        if (data != null) {
+          return UserModel.fromMap({'uid': doc.id, ...data});
+        }
       }
-      if (_firestoreRole != null) {
-        return UserModel(
-          uid: _user!.uid,
-          email: _user!.email ?? '',
-          role: _firestoreRole!,
-          displayName: _user!.displayName,
-          photoURL: _user!.photoURL,
-        );
-      }
+    } catch (e) {
+      debugPrint('Lỗi khi lấy thông tin người dùng hiện tại: $e');
     }
-    return null;
+    return UserModel(
+      uid: _user!.uid,
+      email: _user!.email ?? '',
+      role: _firestoreRole ?? 'user',
+      displayName: _user!.displayName,
+      photoURL: _user!.photoURL,
+    );
   }
 }

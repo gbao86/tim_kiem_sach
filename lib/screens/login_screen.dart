@@ -60,6 +60,32 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     }
   }
 
+  String _mapAuthError(Object e) {
+    final msg = e.toString().toLowerCase();
+    if (msg.contains('user-not-found')) {
+      return 'Tài khoản không tồn tại!';
+    }
+    if (msg.contains('wrong-password') || msg.contains('invalid-credential')) {
+      return 'Email hoặc mật khẩu không chính xác!';
+    }
+    if (msg.contains('email-already-in-use')) {
+      return 'Email này đã được đăng ký!';
+    }
+    if (msg.contains('weak-password')) {
+      return 'Mật khẩu quá yếu, vui lòng chọn mật khẩu mạnh hơn!';
+    }
+    if (msg.contains('invalid-email')) {
+      return 'Địa chỉ email không hợp lệ!';
+    }
+    if (msg.contains('network-request-failed')) {
+      return 'Không có kết nối mạng. Vui lòng kiểm tra lại!';
+    }
+    if (msg.contains('too-many-requests')) {
+      return 'Quá nhiều lần thử. Vui lòng đợi ít phút rồi thử lại!';
+    }
+    return 'Đã xảy ra lỗi, vui lòng thử lại!';
+  }
+
   Future<void> _submitEmailAuth() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -81,9 +107,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().contains('user-not-found')
-                ? 'Tài khoản không tồn tại!'
-                : 'Đã xảy ra lỗi, vui lòng thử lại!'),
+            content: Text(_mapAuthError(e)),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -315,6 +339,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                 // --- FIELD EMAIL ---
                                 TextFormField(
                                   controller: _emailController,
+                                  enabled: !_isLoading,
                                   keyboardType: TextInputType.emailAddress,
                                   style: const TextStyle(color: Colors.white),
                                   decoration: _buildInputDecoration(
@@ -322,7 +347,9 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                     prefixIcon: Icons.email_outlined,
                                   ),
                                   validator: (value) {
-                                    if (value == null || value.isEmpty || !value.contains('@')) {
+                                    final trimmed = value?.trim() ?? '';
+                                    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                                    if (trimmed.isEmpty || !emailRegex.hasMatch(trimmed)) {
                                       return 'Vui lòng nhập email hợp lệ';
                                     }
                                     return null;
@@ -333,6 +360,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                 // --- FIELD MẬT KHẨU ---
                                 TextFormField(
                                   controller: _passwordController,
+                                  enabled: !_isLoading,
                                   obscureText: !_isPasswordVisible,
                                   style: const TextStyle(color: Colors.white),
                                   decoration: _buildInputDecoration(
@@ -344,9 +372,11 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                         color: Colors.white.withOpacity(0.5),
                                         size: 20,
                                       ),
-                                      onPressed: () {
-                                        setState(() => _isPasswordVisible = !_isPasswordVisible);
-                                      },
+                                      onPressed: _isLoading
+                                          ? null
+                                          : () {
+                                              setState(() => _isPasswordVisible = !_isPasswordVisible);
+                                            },
                                     ),
                                   ),
                                   validator: (value) {
@@ -404,12 +434,14 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
                                 // --- CHUYỂN ĐỔI CHẾ ĐỘ ---
                                 TextButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _isLoginMode = !_isLoginMode;
-                                      _formKey.currentState?.reset();
-                                    });
-                                  },
+                                  onPressed: _isLoading
+                                      ? null
+                                      : () {
+                                          setState(() {
+                                            _isLoginMode = !_isLoginMode;
+                                            _formKey.currentState?.reset();
+                                          });
+                                        },
                                   child: Text(
                                     _isLoginMode
                                         ? 'Chưa có tài khoản? Đăng ký ngay'
@@ -426,12 +458,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                   padding: EdgeInsets.symmetric(vertical: 8.0),
                                   child: Row(
                                     children: [
-                                      Expanded(child: Divider(color: Colors.white12)),
+                                      Expanded(child: Divider(color: Colors.white24)),
                                       Padding(
                                         padding: EdgeInsets.symmetric(horizontal: 16.0),
-                                        child: Text('Hoặc', style: TextStyle(color: Colors.white24, fontSize: 12)),
+                                        child: Text('Hoặc', style: TextStyle(color: Colors.white60, fontSize: 12)),
                                       ),
-                                      Expanded(child: Divider(color: Colors.white12)),
+                                      Expanded(child: Divider(color: Colors.white24)),
                                     ],
                                   ),
                                 ),
@@ -482,15 +514,14 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                   ),
                                 
                                 const SizedBox(height: 24),
-                                TextButton(
-                                  onPressed: () {
-                                    SystemNavigator.pop();
-                                  },
-                                  child: Text(
-                                    'Quay lại sau',
-                                    style: TextStyle(color: Colors.white.withOpacity(0.35), fontSize: 13),
+                                if (Navigator.of(context).canPop())
+                                  TextButton(
+                                    onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
+                                    child: Text(
+                                      'Quay lại sau',
+                                      style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13),
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ),

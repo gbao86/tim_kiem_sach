@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/book.dart';
-import '../widgets/loading_indicator.dart';
 
 class BookCard extends StatelessWidget {
   final Book book;
@@ -38,7 +37,7 @@ class BookCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(12.0),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 // Book cover thumbnail
                 Hero(
@@ -66,7 +65,13 @@ class BookCard extends StatelessWidget {
                                 width: 64,
                                 height: 96,
                                 color: isDark ? const Color(0xFF0F172A) : Colors.grey[100],
-                                child: const Center(child: LoadingIndicator()),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                ),
                               ),
                               errorWidget: (context, url, error) => Container(
                                 width: 64,
@@ -115,8 +120,11 @@ class BookCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      // Row of metadata/tags
-                      Row(
+                      // Wrap of metadata/tags
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           // Source / Publisher Badge
                           Container(
@@ -137,40 +145,37 @@ class BookCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
                           // Rating Badge (if available)
-                          if (book.rating > 0) ...[
-                            Icon(
-                              Icons.star_rounded,
-                              size: 14,
-                              color: Colors.amber[600],
+                          if (book.rating > 0)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.star_rounded,
+                                  size: 14,
+                                  color: Colors.amber[600],
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  book.rating.toStringAsFixed(1),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark ? Colors.white70 : const Color(0xFF334155),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 2),
-                            Text(
-                              '${book.rating}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? Colors.white70 : const Color(0xFF334155),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ],
                   ),
                 ),
                 // Arrow icon
-                Align(
-                  alignment: Alignment.center,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 24),
-                    child: Icon(
-                      Icons.chevron_right_rounded,
-                      color: isDark ? Colors.white30 : const Color(0xFFCBD5E1),
-                      size: 24,
-                    ),
-                  ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: isDark ? Colors.white30 : const Color(0xFFCBD5E1),
+                  size: 24,
                 ),
               ],
             ),

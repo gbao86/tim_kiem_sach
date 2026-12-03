@@ -48,7 +48,11 @@ void main() async {
   // Gọi ghi log khi mở app
   logAppOpenEvent();
 
-  await FirebaseMessaging.instance.subscribeToTopic('all_users');
+  try {
+    await FirebaseMessaging.instance.subscribeToTopic('all_users');
+  } catch (e) {
+    debugPrint('⚠️ Không thể đăng ký FCM topic all_users: $e');
+  }
   runApp(const MyApp());
 }
 

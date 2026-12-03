@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/favorite_book.dart';
-import '../models/user_model.dart';
 import '../models/book.dart';
 import '../services/auth_service.dart';
 import '../utils/theme_provider.dart';
@@ -22,6 +21,20 @@ class FavoriteBooksScreen extends StatefulWidget {
 
 class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  Stream<QuerySnapshot>? _favoritesStream;
+  String? _streamUid;
+
+  Stream<QuerySnapshot> _getFavoritesStream(String userId) {
+    if (_favoritesStream == null || _streamUid != userId) {
+      _streamUid = userId;
+      _favoritesStream = _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('favorites')
+          .snapshots();
+    }
+    return _favoritesStream!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +43,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     final theme = Theme.of(context);
     final isDark = themeProvider.isDarkMode;
 
-    if (!authService.isLoggedIn) {
+    if (!authService.isLoggedIn || authService.user == null) {
       return Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: _buildAppBar(isDark),
@@ -38,54 +51,35 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
       );
     }
 
+    final String currentUserId = authService.user!.uid;
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: _buildAppBar(isDark),
-      body: FutureBuilder<UserModel?>(
-        future: authService.getCurrentUser(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      body: StreamBuilder<QuerySnapshot>(
+        stream: _getFavoritesStream(currentUserId),
+        builder: (context, streamSnapshot) {
+          if (streamSnapshot.connectionState == ConnectionState.waiting) {
             return Center(child: CircularProgressIndicator(color: theme.primaryColor));
           }
 
-          if (snapshot.hasError || !snapshot.hasData || snapshot.data == null) {
-            return _buildErrorView(context, theme, snapshot.error?.toString());
+          if (streamSnapshot.hasError) {
+            return _buildErrorView(context, theme, streamSnapshot.error.toString());
           }
 
-          final String currentUserId = snapshot.data!.uid;
+          final docs = streamSnapshot.data?.docs ?? [];
+          if (docs.isEmpty) {
+            return _buildEmptyView(context, theme);
+          }
 
-          return StreamBuilder<QuerySnapshot>(
-            stream: _firestore
-                .collection('users')
-                .doc(currentUserId)
-                .collection('favorites')
-                .snapshots(),
-            builder: (context, streamSnapshot) {
-              if (streamSnapshot.connectionState == ConnectionState.waiting) {
-                return Center(child: CircularProgressIndicator(color: theme.primaryColor));
-              }
-
-              if (streamSnapshot.hasError) {
-                return Center(child: Text('Lỗi tải dữ liệu: ${streamSnapshot.error}'));
-              }
-
-              final favorites = streamSnapshot.data!.docs
-                  .map((doc) => FavoriteBook.fromMap(doc.data() as Map<String, dynamic>))
-                  .toList();
-
-              if (favorites.isEmpty) {
-                return _buildEmptyView(context, theme);
-              }
-
-              return ListView.builder(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                itemCount: favorites.length,
-                itemBuilder: (context, index) {
-                  final book = favorites[index];
-                  return _buildBookCard(context, book, currentUserId, isDark);
-                },
-              );
+          return ListView.builder(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            itemCount: docs.length,
+            itemBuilder: (context, index) {
+              final doc = docs[index];
+              final book = FavoriteBook.fromMap(doc.data() as Map<String, dynamic>);
+              return _buildBookCard(context, book, doc.id, currentUserId, isDark);
             },
           );
         },
@@ -96,27 +90,31 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
   // --- WIDGETS ---
 
   Future<void> _navigateToBookDetail(BuildContext context, FavoriteBook favBook) async {
-    // Hiển thị dialog đang tải
+    bool isDialogOpen = true;
+    // Hiển thị dialog đang tải (chặn nút Back đóng ngang)
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => Center(
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark 
-              ? const Color(0xFF1E293B) 
-              : Colors.white,
-            borderRadius: BorderRadius.circular(16),
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Theme.of(dialogContext).brightness == Brightness.dark
+                  ? const Color(0xFF1E293B)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const CircularProgressIndicator(),
           ),
-          child: const CircularProgressIndicator(),
         ),
       ),
-    );
+    ).whenComplete(() => isDialogOpen = false);
 
     Book? detailedBook;
     final bool isTruyenFull = favBook.bookId.startsWith('tf_');
-    
+
     try {
       if (isTruyenFull) {
         final path = favBook.bookId.substring(3).replaceAll('_', '/');
@@ -134,15 +132,18 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
       debugPrint('Error fetching detailed book: $e');
     }
 
-    if (context.mounted) {
-      // Ẩn dialog đang tải
-      Navigator.of(context).pop();
-      
+    if (mounted) {
+      if (isDialogOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+
       // Nếu không lấy được chi tiết, tạo Book tạm thời
       detailedBook ??= Book(
         id: favBook.bookId,
         title: favBook.title,
-        authors: favBook.author != null ? [favBook.author!] : ['Không rõ tác giả'],
+        authors: favBook.author != null && favBook.author!.trim().isNotEmpty
+            ? [favBook.author!]
+            : ['Không rõ tác giả'],
         description: 'Không tải được chi tiết truyện. Vui lòng kiểm tra kết nối mạng của bạn.',
         thumbnail: favBook.coverUrl ?? '',
         publisher: isTruyenFull ? 'TruyenFull' : 'Google Books',
@@ -192,7 +193,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
     );
   }
 
-  Widget _buildBookCard(BuildContext context, FavoriteBook book, String userId, bool isDark) {
+  Widget _buildBookCard(BuildContext context, FavoriteBook book, String docId, String userId, bool isDark) {
     final primaryColor = Theme.of(context).primaryColor;
     
     return Container(
@@ -214,7 +215,7 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: Dismissible(
-          key: Key(book.bookId),
+          key: Key(docId),
           direction: DismissDirection.endToStart,
           confirmDismiss: (direction) async {
             return await _showConfirmDeleteDialog(context, book);
@@ -361,7 +362,9 @@ class _FavoriteBooksScreenState extends State<FavoriteBooksScreen> {
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red.shade50,
+              backgroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.redAccent.withOpacity(0.18)
+                  : Colors.red.shade50,
               foregroundColor: Colors.redAccent,
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

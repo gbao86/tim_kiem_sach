@@ -22,12 +22,15 @@ class DatabaseService {
 
   // Save search query to history
   Future<void> saveSearchHistory(String query, int resultCount) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+
     final historyCollection = _getHistoryCollection();
     if (historyCollection == null) return;
 
     final searchHistory = SearchHistory(
       id: _uuid.v4(),
-      query: query,
+      query: trimmed,
       timestamp: DateTime.now(),
       resultCount: resultCount,
     );
@@ -48,24 +51,28 @@ class DatabaseService {
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
-          .map((doc) => SearchHistory.fromJson(doc.data()))
+          .map((doc) => SearchHistory.fromJson({'id': doc.id, ...doc.data()}))
           .toList();
     });
   }
 
-  // Clear search history
+  // Clear search history (chunked to respect Firestore 500-write batch limit)
   Future<void> clearSearchHistory() async {
     final historyCollection = _getHistoryCollection();
     if (historyCollection == null) return;
 
-    final batch = _firestore.batch();
     final querySnapshot = await historyCollection.get();
+    final docs = querySnapshot.docs;
+    const int chunkSize = 450;
 
-    for (var doc in querySnapshot.docs) {
-      batch.delete(doc.reference);
+    for (int i = 0; i < docs.length; i += chunkSize) {
+      final batch = _firestore.batch();
+      final end = (i + chunkSize < docs.length) ? i + chunkSize : docs.length;
+      for (int j = i; j < end; j++) {
+        batch.delete(docs[j].reference);
+      }
+      await batch.commit();
     }
-
-    await batch.commit();
   }
 
   // Delete a single search history entry

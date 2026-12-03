@@ -93,12 +93,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _animationController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
     _fadeInAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic));
     _animationController.forward();
-    _refreshRecommendations();
+    _recommendedBooks = _fetchRecommendedBooks();
+  }
+
+  Future<List<Book>> _fetchRecommendedBooks() {
+    final cat = _categories[DateTime.now().millisecond % _categories.length];
+    return GoogleBooksApi().searchBooks('subject:${cat.searchKey}');
   }
 
   void _refreshRecommendations() {
     setState(() {
-      _recommendedBooks = GoogleBooksApi().searchBooks(_categories[DateTime.now().millisecond % _categories.length].name);
+      _recommendedBooks = _fetchRecommendedBooks();
     });
   }
 
@@ -127,12 +132,18 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
 
 
-  Color _getTextColor(int index) {
-    final colors = [
-      Colors.blue.shade700, Colors.pink.shade700, Colors.green.shade700,
-      Colors.orange.shade700, Colors.purple.shade700, Colors.teal.shade700,
-      Colors.indigo.shade700, Colors.red.shade700,
-    ];
+  Color _getTextColor(int index, {bool isDark = false}) {
+    final colors = isDark
+        ? [
+            Colors.blue.shade300, Colors.pink.shade300, Colors.green.shade300,
+            Colors.orange.shade300, Colors.purple.shade300, Colors.teal.shade300,
+            Colors.indigo.shade300, Colors.red.shade300,
+          ]
+        : [
+            Colors.blue.shade700, Colors.pink.shade700, Colors.green.shade700,
+            Colors.orange.shade700, Colors.purple.shade700, Colors.teal.shade700,
+            Colors.indigo.shade700, Colors.red.shade700,
+          ];
     return colors[index % colors.length];
   }
 
@@ -175,14 +186,29 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildHeader(AuthService auth) {
+    final rawName = auth.user?.displayName?.trim();
+    final greeting = (auth.isLoggedIn && rawName != null && rawName.isNotEmpty)
+        ? 'Chào, $rawName'
+        : 'Chào bạn!';
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Khám phá ngay', style: TextStyle(color: Colors.grey.shade600, fontSize: 14)),
-          Text(auth.isLoggedIn ? 'Chào, ${auth.user?.displayName}' : 'Chào bạn!', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-        ]),
-        CircleAvatar(radius: 24, backgroundColor: Colors.blueAccent, child: const Icon(Icons.person, color: Colors.white)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Khám phá ngay', style: TextStyle(color: Colors.grey.shade600, fontSize: 14)),
+              Text(
+                greeting,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        const CircleAvatar(radius: 24, backgroundColor: Colors.blueAccent, child: Icon(Icons.person, color: Colors.white)),
       ],
     );
   }
@@ -255,13 +281,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             crossAxisCount: 4,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            childAspectRatio: 0.76,
+            mainAxisExtent: 102,
           ),
           itemCount: 8,
           itemBuilder: (context, index) {
             final cat = _categories[index];
-            final textColor = _getTextColor(index);
-            final iconBgColor = textColor.withOpacity(0.08);
+            final textColor = _getTextColor(index, isDark: isDark);
+            final iconBgColor = textColor.withOpacity(isDark ? 0.15 : 0.08);
             final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
 
             return InkWell(
@@ -469,6 +495,22 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
               }
+              if (snapshot.hasError) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Không thể tải gợi ý sách.'),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: _refreshRecommendations,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Thử lại'),
+                      ),
+                    ],
+                  ),
+                );
+              }
               final books = snapshot.data ?? [];
               if (books.isEmpty) {
                 return const Center(child: Text('Không có gợi ý hôm nay.'));
@@ -511,18 +553,25 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: CachedNetworkImage(
-                    imageUrl: book.thumbnail,
-                    fit: BoxFit.cover,
-                    placeholder: (c, u) => Container(
-                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                    ),
-                    errorWidget: (c, u, e) => Container(
-                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                      child: const Icon(Icons.book_rounded, color: Colors.grey),
-                    ),
-                  ),
+                  child: book.thumbnail.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: book.thumbnail,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          placeholder: (c, u) => Container(
+                            color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                            child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                          ),
+                          errorWidget: (c, u, e) => Container(
+                            color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                            child: const Icon(Icons.book_rounded, color: Colors.grey),
+                          ),
+                        )
+                      : Container(
+                          width: double.infinity,
+                          color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                          child: const Icon(Icons.book_rounded, color: Colors.grey),
+                        ),
                 ),
               ),
             ),

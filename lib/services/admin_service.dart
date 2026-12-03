@@ -12,16 +12,20 @@ class AdminService {
   Future<List<UserModel>> getAllUsers() async {
     final snapshot = await _firestore.collection('users').get();
     return snapshot.docs
-        .map((doc) => UserModel.fromMap(doc.data()))
+        .map((doc) => UserModel.fromMap({'uid': doc.id, ...doc.data()}))
         .toList();
   }
 
-  //Quyền cập nhật quyền cho user, đã xong
+  //Quyền cập nhật quyền cho user
   Future<void> updateUserRole(String userId, String role) async {
+    const allowedRoles = {'user', 'admin'};
+    if (!allowedRoles.contains(role)) {
+      throw ArgumentError('Vai trò không hợp lệ: $role');
+    }
     await _firestore.collection('users').doc(userId).update({'role': role});
   }
 
-  //Quyền xóa user, xong
+  //Quyền xóa user
   Future<void> deleteUser(String userId) async {
     await _firestore.collection('users').doc(userId).delete();
   }
@@ -31,18 +35,20 @@ class AdminService {
     try {
       final querySnapshot = await _firestore
           .collectionGroup('search_history')
+          .limit(1000)
           .get();
       final queryCount = <String, int>{};
       for (var doc in querySnapshot.docs) {
         final data = doc.data();
-        final query = data['query'] as String;
+        final query = (data['query'] as String?)?.trim() ?? '';
         if (query.isNotEmpty) {
-          queryCount[query.toLowerCase()] = (queryCount[query.toLowerCase()] ?? 0) + 1;
+          final normalized = query.toLowerCase();
+          queryCount[normalized] = (queryCount[normalized] ?? 0) + 1;
         }
       }
 
-      final sortedKeywords = queryCount.entries.map((entry) =>
-          StatItem(name: entry.key, count: entry.value))
+      final sortedKeywords = queryCount.entries
+          .map((entry) => StatItem(name: entry.key, count: entry.value))
           .toList()
         ..sort((a, b) => b.count.compareTo(a.count));
 
@@ -52,22 +58,32 @@ class AdminService {
       return [];
     }
   }
-  //Thống kê lưu lượng tìm kiếm, lịch sử và sách iu thích của user💅, xong
+
+  //Thống kê lưu lượng tìm kiếm gần đây
   Future<List<AnalyticsData>> getTrafficAnalytics() async {
     try {
       final querySnapshot = await _firestore
           .collectionGroup('search_history')
-          .orderBy('timestamp')
-          .limit(30)
+          .orderBy('timestamp', descending: true)
+          .limit(500)
           .get();
       final dailyCount = <DateTime, int>{};
       for (var doc in querySnapshot.docs) {
         final data = doc.data();
-        final timestamp = DateTime.parse(data['timestamp'] as String);
+        final rawTs = data['timestamp'];
+        DateTime? timestamp;
+        if (rawTs is Timestamp) {
+          timestamp = rawTs.toDate();
+        } else if (rawTs is String) {
+          timestamp = DateTime.tryParse(rawTs);
+        }
+        if (timestamp == null) continue;
         final date = DateTime(timestamp.year, timestamp.month, timestamp.day);
         dailyCount[date] = (dailyCount[date] ?? 0) + 1;
       }
-      return dailyCount.entries.map((entry) {
+      final sortedEntries = dailyCount.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      return sortedEntries.map((entry) {
         return AnalyticsData(
           id: '',
           bookId: '',

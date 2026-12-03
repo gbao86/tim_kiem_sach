@@ -60,6 +60,19 @@ class UserModel {
       'role': role,
       'displayName': displayName,
       'photoURL': photoURL,
+      if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
+      if (lastSignInTime != null)
+        'lastSignInTime': Timestamp.fromDate(lastSignInTime!),
     };
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UserModel &&
+          runtimeType == other.runtimeType &&
+          uid == other.uid;
+
+  @override
+  int get hashCode => uid.hashCode;
 }

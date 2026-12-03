@@ -13,29 +13,78 @@ class AdminUserManagementScreen extends StatefulWidget {
   _AdminUserManagementScreenState createState() => _AdminUserManagementScreenState();
 }
 
-class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> with SingleTickerProviderStateMixin {
+class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   final AdminService _adminService = AdminService();
-  final AuthService _authService = AuthService();
 
   List<UserModel> _allUsers = [];
   List<UserModel> _displayedUsers = [];
+  bool _isCheckingAdmin = true;
+  bool _isAdmin = false;
   bool _isLoadingUsers = true;
   String _currentFilter = 'none';
 
   @override
   void initState() {
     super.initState();
-    _loadUsers();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    final authService = Provider.of<AuthService>(context, listen: false);
+    final isAdmin = await authService.isAdmin();
+    if (!mounted) return;
+    setState(() {
+      _isAdmin = isAdmin;
+      _isCheckingAdmin = false;
+    });
+    if (isAdmin) {
+      await _loadUsers();
+    }
+  }
+
+  List<UserModel> _computeFilteredUsers(List<UserModel> users, String filterType) {
+    List<UserModel> tempList = List.from(users);
+    switch (filterType) {
+      case 'az':
+        tempList.sort((a, b) {
+          String nameA = (a.displayName?.trim().isNotEmpty == true ? a.displayName!.trim() : a.email).toLowerCase();
+          String nameB = (b.displayName?.trim().isNotEmpty == true ? b.displayName!.trim() : b.email).toLowerCase();
+          return nameA.compareTo(nameB);
+        });
+        break;
+      case 'newest':
+        tempList.sort((a, b) {
+          DateTime dateA = a.createdAt ?? DateTime(1970);
+          DateTime dateB = b.createdAt ?? DateTime(1970);
+          return dateB.compareTo(dateA);
+        });
+        break;
+      case 'oldest':
+        tempList.sort((a, b) {
+          DateTime dateA = a.createdAt ?? DateTime(9999);
+          DateTime dateB = b.createdAt ?? DateTime(9999);
+          return dateA.compareTo(dateB);
+        });
+        break;
+      case 'admin_only':
+        tempList = tempList.where((u) => u.role == 'admin').toList();
+        break;
+      case 'none':
+      default:
+        break;
+    }
+    return tempList;
   }
 
   Future<void> _loadUsers() async {
+    if (!mounted) return;
     setState(() => _isLoadingUsers = true);
     try {
       final users = await _adminService.getAllUsers();
       if (mounted) {
         setState(() {
           _allUsers = users;
-          _applyFilter(_currentFilter);
+          _displayedUsers = _computeFilteredUsers(users, _currentFilter);
         });
       }
     } catch (e) {
@@ -56,38 +105,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
   void _applyFilter(String filterType) {
     setState(() {
       _currentFilter = filterType;
-      List<UserModel> tempList = List.from(_allUsers);
-
-      switch (filterType) {
-        case 'az':
-          tempList.sort((a, b) {
-            String nameA = (a.displayName?.isNotEmpty == true ? a.displayName! : a.email).toLowerCase();
-            String nameB = (b.displayName?.isNotEmpty == true ? b.displayName! : b.email).toLowerCase();
-            return nameA.compareTo(nameB);
-          });
-          break;
-        case 'newest':
-          tempList.sort((a, b) {
-            DateTime dateA = a.createdAt ?? DateTime(1970);
-            DateTime dateB = b.createdAt ?? DateTime(1970);
-            return dateB.compareTo(dateA);
-          });
-          break;
-        case 'oldest':
-          tempList.sort((a, b) {
-            DateTime dateA = a.createdAt ?? DateTime(9999);
-            DateTime dateB = b.createdAt ?? DateTime(9999);
-            return dateA.compareTo(dateB);
-          });
-          break;
-        case 'admin_only':
-          tempList = tempList.where((u) => u.role == 'admin').toList();
-          break;
-        case 'none':
-        default:
-          break;
-      }
-      _displayedUsers = tempList;
+      _displayedUsers = _computeFilteredUsers(_allUsers, filterType);
     });
   }
 
@@ -122,74 +140,87 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
   }
 
   void _showRoleUpdateDialog(UserModel user) {
+    final currentUid = Provider.of<AuthService>(context, listen: false).user?.uid;
+    if (user.uid == currentUid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bạn không thể tự thay đổi quyền của chính mình.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     String? selectedRole = user.role;
+    bool isSubmitting = false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final theme = Theme.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
 
     showDialog(
       context: context,
-      builder: (BuildContext context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B).withOpacity(0.85) : Colors.white.withOpacity(0.9),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.25),
-                      blurRadius: 30,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).primaryColor.withOpacity(0.1),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Theme.of(context).primaryColor.withOpacity(0.2),
-                          width: 1.5,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext sbContext, StateSetter dialogSetState) {
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E293B).withOpacity(0.85) : Colors.white.withOpacity(0.9),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.25),
+                          blurRadius: 30,
+                          offset: const Offset(0, 10),
                         ),
-                      ),
-                      child: Icon(
-                        Icons.admin_panel_settings_rounded,
-                        color: Theme.of(context).primaryColor,
-                        size: 32,
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'Cập Nhật Phân Quyền',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      user.displayName?.isNotEmpty == true ? user.displayName! : user.email,
-                      style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF475569), fontSize: 13),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 24),
-                    StatefulBuilder(
-                      builder: (BuildContext context, StateSetter dialogSetState) {
-                        return Column(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: theme.primaryColor.withOpacity(0.1),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: theme.primaryColor.withOpacity(0.2),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.admin_panel_settings_rounded,
+                            color: theme.primaryColor,
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Cập Nhật Phân Quyền',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : user.email,
+                          style: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF475569), fontSize: 13),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 24),
+                        Column(
                           children: <Widget>[
                             Container(
                               decoration: BoxDecoration(
@@ -209,7 +240,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
                                 value: 'user',
                                 groupValue: selectedRole,
                                 activeColor: isDark ? const Color(0xFF3B82F6) : theme.primaryColor,
-                                onChanged: (String? value) => dialogSetState(() => selectedRole = value),
+                                onChanged: isSubmitting ? null : (String? value) => dialogSetState(() => selectedRole = value),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -231,224 +262,261 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
                                 value: 'admin',
                                 groupValue: selectedRole,
                                 activeColor: Colors.green,
-                                onChanged: (String? value) => dialogSetState(() => selectedRole = value),
+                                onChanged: isSubmitting ? null : (String? value) => dialogSetState(() => selectedRole = value),
                               ),
                             ),
                           ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 28),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              side: BorderSide(
-                                color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                              ),
-                            ),
-                            child: Text(
-                              'Hủy',
-                              style: TextStyle(
-                                color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Theme.of(context).primaryColor,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        const SizedBox(height: 28),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: isSubmitting ? null : () => Navigator.of(dialogContext).pop(),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  side: BorderSide(
+                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Hủy',
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
                             ),
-                            child: const Text('Cập nhật', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                            onPressed: () async {
-                              if (selectedRole != null && selectedRole != user.role) {
-                                try {
-                                  await _adminService.updateUserRole(user.uid, selectedRole!);
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Đã cập nhật quyền thành: ${selectedRole!.toUpperCase()}'),
-                                        behavior: SnackBarBehavior.floating,
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                        backgroundColor: Colors.green,
-                                      ),
-                                    );
-                                    _loadUsers();
-                                  }
-                                } catch (e) {
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Lỗi: $e'),
-                                        behavior: SnackBarBehavior.floating,
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      ),
-                                    );
-                                  }
-                                }
-                              }
-                              if (mounted) Navigator.of(context).pop();
-                            },
-                          ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: theme.primaryColor,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                onPressed: isSubmitting
+                                    ? null
+                                    : () async {
+                                        if (selectedRole != null && selectedRole != user.role) {
+                                          dialogSetState(() => isSubmitting = true);
+                                          try {
+                                            await _adminService.updateUserRole(user.uid, selectedRole!);
+                                            if (mounted) {
+                                              scaffoldMessenger.showSnackBar(
+                                                SnackBar(
+                                                  content: Text('Đã cập nhật quyền thành: ${selectedRole!.toUpperCase()}'),
+                                                  behavior: SnackBarBehavior.floating,
+                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                                  backgroundColor: Colors.green,
+                                                ),
+                                              );
+                                              _loadUsers();
+                                            }
+                                          } catch (e) {
+                                            if (mounted) {
+                                              scaffoldMessenger.showSnackBar(
+                                                SnackBar(
+                                                  content: Text('Lỗi: $e'),
+                                                  behavior: SnackBarBehavior.floating,
+                                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        }
+                                        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                                      },
+                                child: isSubmitting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : const Text('Cập nhật', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
   }
 
   void _confirmDeleteUser(UserModel user) {
+    final currentUid = Provider.of<AuthService>(context, listen: false).user?.uid;
+    if (user.uid == currentUid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bạn không thể tự xóa tài khoản của chính mình.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    final userLabel = user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : user.email;
+    bool isSubmitting = false;
+
     showDialog(
       context: context,
-      builder: (BuildContext context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B).withOpacity(0.85) : Colors.white.withOpacity(0.9),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.25),
-                      blurRadius: 30,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.redAccent.withOpacity(0.1),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.redAccent.withOpacity(0.2),
-                          width: 1.5,
-                        ),
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext sbContext, StateSetter dialogSetState) {
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E293B).withOpacity(0.85) : Colors.white.withOpacity(0.9),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE2E8F0),
+                        width: 1.5,
                       ),
-                      child: const Icon(
-                        Icons.warning_amber_rounded,
-                        color: Colors.redAccent,
-                        size: 32,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'Cảnh Báo Xóa',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.redAccent),
-                    ),
-                    const SizedBox(height: 12),
-                    RichText(
-                      textAlign: TextAlign.center,
-                      text: TextSpan(
-                        style: TextStyle(color: isDark ? Colors.white70 : Colors.grey.shade800, fontSize: 14, height: 1.5),
-
-                        children: [
-                          const TextSpan(text: 'Bạn có chắc chắn muốn xóa vĩnh viễn người dùng\n'),
-                          TextSpan(
-                            text: '"${user.displayName ?? user.email}"', 
-                            style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black),
-                          ),
-                          const TextSpan(text: ' khỏi hệ thống không? Hành động này không thể hoàn tác.'),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                              side: BorderSide(
-                                color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                              ),
-                            ),
-                            child: Text(
-                              'Hủy',
-                              style: TextStyle(
-                                color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.redAccent,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            child: const Text('Xóa vĩnh viễn', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                            onPressed: () async {
-                              try {
-                                await _adminService.deleteUser(user.uid);
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Đã xóa người dùng khỏi hệ thống'),
-                                      behavior: SnackBarBehavior.floating,
-                                      backgroundColor: Colors.redAccent,
-                                    ),
-                                  );
-                                  _loadUsers();
-                                }
-                              } catch (e) {
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
-                                }
-                              }
-                              if (mounted) Navigator.of(context).pop();
-                            },
-                          ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.25),
+                          blurRadius: 30,
+                          offset: const Offset(0, 10),
                         ),
                       ],
                     ),
-                  ],
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent.withOpacity(0.1),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.redAccent.withOpacity(0.2),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.redAccent,
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Cảnh Báo Xóa',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.redAccent),
+                        ),
+                        const SizedBox(height: 12),
+                        RichText(
+                          textAlign: TextAlign.center,
+                          text: TextSpan(
+                            style: TextStyle(color: isDark ? Colors.white70 : Colors.grey.shade800, fontSize: 14, height: 1.5),
+                            children: [
+                              const TextSpan(text: 'Bạn có chắc chắn muốn xóa vĩnh viễn người dùng\n'),
+                              TextSpan(
+                                text: '"$userLabel"',
+                                style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black),
+                              ),
+                              const TextSpan(text: ' khỏi hệ thống không? Hành động này không thể hoàn tác.'),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: isSubmitting ? null : () => Navigator.of(dialogContext).pop(),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  side: BorderSide(
+                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Hủy',
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.redAccent,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                onPressed: isSubmitting
+                                    ? null
+                                    : () async {
+                                        dialogSetState(() => isSubmitting = true);
+                                        try {
+                                          await _adminService.deleteUser(user.uid);
+                                          if (mounted) {
+                                            scaffoldMessenger.showSnackBar(
+                                              const SnackBar(
+                                                content: Text('Đã xóa người dùng khỏi hệ thống'),
+                                                behavior: SnackBarBehavior.floating,
+                                                backgroundColor: Colors.redAccent,
+                                              ),
+                                            );
+                                            _loadUsers();
+                                          }
+                                        } catch (e) {
+                                          if (mounted) {
+                                            scaffoldMessenger.showSnackBar(SnackBar(content: Text('Lỗi: $e')));
+                                          }
+                                        }
+                                        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                                      },
+                                child: isSubmitting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : const Text('Xóa vĩnh viễn', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
@@ -457,17 +525,16 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
+    final authService = Provider.of<AuthService>(context, listen: false);
+    final currentUid = authService.user?.uid;
     final isDark = themeProvider.isDarkMode;
     final theme = Theme.of(context);
 
-    return FutureBuilder<bool>(
-      future: _authService.isAdmin(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: LoadingIndicator()));
-        }
-        if (!snapshot.hasData || !snapshot.data!) {
-          return Scaffold(
+    if (_isCheckingAdmin) {
+      return const Scaffold(body: Center(child: LoadingIndicator()));
+    }
+    if (!_isAdmin) {
+      return Scaffold(
             backgroundColor: theme.scaffoldBackgroundColor,
             appBar: AppBar(
               title: const Text('Truy cập từ chối', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
@@ -702,7 +769,9 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        user.displayName ?? 'Chưa cập nhật tên',
+                                        user.displayName?.trim().isNotEmpty == true
+                                            ? user.displayName!.trim()
+                                            : 'Chưa cập nhật tên',
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold, 
                                           fontSize: 16,
@@ -725,17 +794,19 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: isAdmin ? Colors.green.withOpacity(0.1) : Colors.blue.withOpacity(0.1),
+                                    color: isAdmin ? Colors.green.withOpacity(0.12) : Colors.blue.withOpacity(0.12),
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
-                                      color: (isAdmin ? Colors.green : Colors.blue).withOpacity(0.2),
+                                      color: (isAdmin ? Colors.green : Colors.blue).withOpacity(0.25),
                                       width: 0.5,
                                     ),
                                   ),
                                   child: Text(
                                     user.role.toUpperCase(),
                                     style: TextStyle(
-                                      color: isAdmin ? Colors.green.shade700 : Colors.blue.shade700,
+                                      color: isAdmin
+                                          ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
+                                          : (isDark ? Colors.blue.shade300 : Colors.blue.shade700),
                                       fontWeight: FontWeight.bold,
                                       fontSize: 10,
                                       letterSpacing: 0.5,
@@ -769,32 +840,49 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Phân quyền',
-                                      icon: Icon(Icons.shield_rounded, color: isDark ? const Color(0xFF818CF8) : theme.primaryColor, size: 20),
-                                      onPressed: () => _showRoleUpdateDialog(user),
-                                      style: IconButton.styleFrom(
-                                        backgroundColor: theme.primaryColor.withOpacity(isDark ? 0.15 : 0.08),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                        padding: const EdgeInsets.all(10),
+                                if (user.uid == currentUid)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: theme.primaryColor.withOpacity(isDark ? 0.18 : 0.1),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      'Bạn',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark ? const Color(0xFF818CF8) : theme.primaryColor,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    IconButton(
-                                      tooltip: 'Xóa người dùng',
-                                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
-                                      onPressed: () => _confirmDeleteUser(user),
-                                      style: IconButton.styleFrom(
-                                        backgroundColor: Colors.redAccent.withOpacity(isDark ? 0.15 : 0.08),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                        padding: const EdgeInsets.all(10),
+                                  )
+                                else
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Phân quyền',
+                                        icon: Icon(Icons.shield_rounded, color: isDark ? const Color(0xFF818CF8) : theme.primaryColor, size: 20),
+                                        onPressed: () => _showRoleUpdateDialog(user),
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: theme.primaryColor.withOpacity(isDark ? 0.15 : 0.08),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          padding: const EdgeInsets.all(10),
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                )
+                                      const SizedBox(width: 8),
+                                      IconButton(
+                                        tooltip: 'Xóa người dùng',
+                                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                                        onPressed: () => _confirmDeleteUser(user),
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.redAccent.withOpacity(isDark ? 0.15 : 0.08),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          padding: const EdgeInsets.all(10),
+                                        ),
+                                      ),
+                                    ],
+                                  )
                               ],
                             ),
                           ],
@@ -807,8 +895,6 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> w
             ],
           ),
         );
-      },
-    );
   }
 
   Widget _buildInfoRow(IconData icon, String text, bool isDark) {

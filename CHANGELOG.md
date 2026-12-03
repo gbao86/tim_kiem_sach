@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-04
+
+### 🛡️ Bảo mật & Cloud Functions (Security & Backend)
+- **Xác thực quyền Admin khi gửi thông báo**: Cập nhật Cloud Function `sendNotificationToAllUsers` trong `functions/index.js` để đồng bộ tên với `AdminService`, bắt buộc đăng nhập và kiểm tra `role === "admin"` trên Firestore trước khi gửi FCM.
+- **Sửa lỗi đếm đúp & múi giờ trong `aggregateDailyTraffic`**: Bỏ qua các bản ghi tổng hợp (`aggregated_traffic`, `aggregated_search`) tránh tự kích hoạt lặp, chuẩn hóa ngày theo UTC và parse timestamp an toàn.
+- **Tránh trùng Document ID tiếng Việt**: Dùng SHA-256 hash cho `AGG_SEARCH_*` trong `aggregateSearchQueries`.
+
+### 🛠 Sửa lỗi Logic & Hiệu năng (Fixed)
+- **Admin Screens**:
+  - Sửa crash `DropdownButton` khi kéo làm mới (override `==`/`hashCode` theo `uid` cho `UserModel`) và sửa crash `RangeError` khi `displayName` rỗng ở `AdminAnalyticsScreen`.
+  - Bỏ `AuthService()` cục bộ và `FutureBuilder` trong `build()` của `AdminUserManagementScreen`; chặn admin tự hạ quyền/tự xóa chính mình; chống bấm đúp & lỗi context khi đóng dialog.
+  - Sửa lỗi lọc chi tiết lưu lượng theo Tháng/Năm, thêm kiểm tra `mounted` sau `await`, sửa Pull-to-Refresh và trục `LineChart` ở `AdminTrafficScreen`.
+  - Thêm trạng thái `_isCheckingAdmin` tránh nháy màn hình "Từ Chối Truy Cập" ở `AdminAnalyticsScreen` và `AdminNotificationScreen`.
+- **User Screens & Services**:
+  - Sửa lỗi `AnimatedBuilder` tái tạo Firestore `StreamBuilder` trên từng frame ở `HistoryScreen`; thêm `await` + `try/catch` khi xóa lịch sử.
+  - Sửa rò rỉ `StreamSubscription`, treo `isRoleReady` khi offline, lỗi `signOut()` và ghi trùng Firestore trong `AuthService`; không khóa toàn màn hình `SettingsScreen` khi chờ role và thêm xác nhận đăng xuất.
+  - Sửa `main.dart` bọc `try/catch` cho `subscribeToTopic` tránh chặn khởi động app.
+  - Sửa nút `"Quay lại sau"` ở `LoginScreen` (dùng `Navigator.pop` thay vì thoát app), bổ sung map mã lỗi Firebase Auth mới.
+  - Sửa `setState` sau `dispose` và lỗi nuốt exception API ở `SearchResultsScreen`, khử trùng lặp sách theo `id`.
+  - Chống race condition tạo trùng sách yêu thích ở `BookDetailScreen`; bỏ `FutureBuilder` trong `build()` và chặn nút Back đóng dialog tải ở `FavoriteBooksScreen`.
+  - Sửa lỗi `AdminService` (`getTrafficAnalytics` sai thứ tự, null-safe), chia batch ≤ 450 khi xóa toàn bộ lịch sử ở `DatabaseService`, sửa typo slug `the-loai/nu-phu` & resolve URL tương đối ở scrapers, và parse null-safe cho toàn bộ Models.
+
+### 🎨 Cải tiến UI/UX & Kiểm thử (UI/UX & Tests)
+- **BookReaderScreen**: Sửa lỗi AppBar và 2 nút chuyển trang bị "tàng hình" ở Light Mode, khôi phục `SafeArea`, chống tràn màn hình nhỏ, giữ nguyên màu ảnh ở Dark Mode, thu hẹp bộ chặn quảng cáo (không ẩn iframe trình đọc nhúng) và thêm giao diện báo lỗi/tải lại.
+- **HomeScreen & Widgets**: Sửa lỗi hiển thị `"Chào, null"` và tràn ngang header, thêm xử lý lỗi + nút thử lại cho gợi ý sách, cải thiện tương phản Dark Mode cho lưới thể loại, `BottomNavigation`, `CustomSearchBar`, `BookCard`, và hiển thị `message` trong `LoadingIndicator`.
+- **Tests & Docs**: Thay thế `test/widget_test.dart` bằng bộ 6 unit/widget test cho models & widgets; bổ sung [CONTRIBUTING.md](./CONTRIBUTING.md) tách riêng hướng dẫn cài đặt & đóng góp khỏi `README.md`.
+
+---
+
 ## [0.3.1] - 2026-05-26
 
 ### ✨ Thêm mới & Cải tiến (Added & Improved)

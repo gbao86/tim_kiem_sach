@@ -23,6 +23,7 @@ class BookDetailScreen extends StatefulWidget {
 
 class _BookDetailScreenState extends State<BookDetailScreen> {
   bool _isFavorite = false;
+  bool _isTogglingFavorite = false;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final Uuid _uuid = Uuid();
   late Book _book;
@@ -53,6 +54,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       if (detailed != null) {
         setState(() => _book = detailed);
       }
+    } catch (e) {
+      debugPrint('Lỗi tải chi tiết TruyenFull: $e');
     } finally {
       if (mounted) setState(() => _isLoadingTruyenFullDetails = false);
     }
@@ -63,23 +66,28 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final currentUser = authService.user;
 
     if (currentUser != null) {
-      final querySnapshot = await _firestore
-          .collection('users')
-          .doc(currentUser.uid)
-          .collection('favorites')
-          .where('bookId', isEqualTo: widget.book.id)
-          .limit(1)
-          .get();
+      try {
+        final querySnapshot = await _firestore
+            .collection('users')
+            .doc(currentUser.uid)
+            .collection('favorites')
+            .where('bookId', isEqualTo: widget.book.id)
+            .limit(1)
+            .get();
 
-      if (mounted) {
-        setState(() {
-          _isFavorite = querySnapshot.docs.isNotEmpty;
-        });
+        if (mounted) {
+          setState(() {
+            _isFavorite = querySnapshot.docs.isNotEmpty;
+          });
+        }
+      } catch (e) {
+        debugPrint('Lỗi kiểm tra trạng thái yêu thích: $e');
       }
     }
   }
 
   Future<void> _toggleFavorite() async {
+    if (_isTogglingFavorite) return;
     final authService = Provider.of<AuthService>(context, listen: false);
     final currentUser = authService.user;
 
@@ -91,6 +99,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       return;
     }
 
+    _isTogglingFavorite = true;
     HapticFeedback.mediumImpact();
 
     final userFavoritesRef = _firestore
@@ -98,42 +107,57 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         .doc(currentUser.uid)
         .collection('favorites');
 
-    if (_isFavorite) {
-      final querySnapshot = await userFavoritesRef
-          .where('bookId', isEqualTo: widget.book.id)
-          .limit(1)
-          .get();
+    try {
+      if (_isFavorite) {
+        final querySnapshot = await userFavoritesRef
+            .where('bookId', isEqualTo: _book.id)
+            .get();
 
-      if (querySnapshot.docs.isNotEmpty) {
-        await querySnapshot.docs.first.reference.delete();
+        for (final doc in querySnapshot.docs) {
+          await doc.reference.delete();
+        }
         if (mounted) {
+          setState(() => _isFavorite = false);
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Đã xóa khỏi danh sách yêu thích')),
           );
         }
-      }
-    } else {
-      final favoriteBook = FavoriteBook(
-        id: _uuid.v4(),
-        userId: currentUser.uid,
-        bookId: widget.book.id,
-        title: widget.book.title,
-        author: widget.book.authors.join(', '),
-        coverUrl: widget.book.thumbnail,
-      );
-      await userFavoritesRef.add(favoriteBook.toMap());
+      } else {
+        final existing = await userFavoritesRef
+            .where('bookId', isEqualTo: _book.id)
+            .limit(1)
+            .get();
+        if (existing.docs.isEmpty) {
+          final favoriteBook = FavoriteBook(
+            id: _uuid.v4(),
+            userId: currentUser.uid,
+            bookId: _book.id,
+            title: _book.title,
+            author: _book.authors.isNotEmpty ? _book.authors.join(', ') : 'Đang cập nhật',
+            coverUrl: _book.thumbnail,
+          );
+          await userFavoritesRef.add(favoriteBook.toMap());
+        }
 
+        if (mounted) {
+          setState(() => _isFavorite = true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Đã thêm vào danh sách yêu thích')),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Lỗi cập nhật yêu thích: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã thêm vào danh sách yêu thích')),
+          const SnackBar(
+            content: Text('Không thể cập nhật danh sách yêu thích. Vui lòng thử lại.'),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
-    }
-
-    if (mounted) {
-      setState(() {
-        _isFavorite = !_isFavorite;
-      });
+    } finally {
+      _isTogglingFavorite = false;
     }
   }
 
@@ -252,6 +276,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               onPressed: () => Navigator.of(context).pop(),
             ),
             flexibleSpace: FlexibleSpaceBar(
+              titlePadding: const EdgeInsetsDirectional.only(start: 56, end: 56, bottom: 16),
               title: Text(
                 _book.title,
                 style: const TextStyle(
@@ -266,6 +291,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     ),
                   ],
                 ),
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
               background: Stack(
@@ -273,15 +299,27 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 children: [
                   // Ambient blur background
                   Positioned.fill(
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                      child: CachedNetworkImage(
-                        imageUrl: _book.thumbnail,
-                        fit: BoxFit.cover,
-                        color: Colors.black.withOpacity(0.35),
-                        colorBlendMode: BlendMode.srcOver,
-                      ),
-                    ),
+                    child: _book.thumbnail.isNotEmpty
+                        ? ImageFiltered(
+                            imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                            child: CachedNetworkImage(
+                              imageUrl: _book.thumbnail,
+                              fit: BoxFit.cover,
+                              color: Colors.black.withOpacity(0.35),
+                              colorBlendMode: BlendMode.srcOver,
+                              placeholder: (_, __) => Container(color: const Color(0xFF1E293B)),
+                              errorWidget: (_, __, ___) => Container(color: const Color(0xFF1E293B)),
+                            ),
+                          )
+                        : Container(
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                            ),
+                          ),
                   ),
                   // Dark gradient overlay
                   Container(
@@ -329,25 +367,35 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                             ),
                           ],
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: CachedNetworkImage(
-                            imageUrl: _book.thumbnail,
-                            width: 110,
-                            height: 160,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(
-                              width: 110,
-                              height: 160,
-                              color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                              child: const Center(child: LoadingIndicator()),
-                            ),
-                            errorWidget: (context, url, error) => Container(
-                              width: 110,
-                              height: 160,
-                              color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
-                              child: const Icon(Icons.book_rounded, color: Colors.grey, size: 40),
-                            ),
+                        child: Hero(
+                          tag: 'book_cover_${_book.id}',
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: _book.thumbnail.isNotEmpty
+                                ? CachedNetworkImage(
+                                    imageUrl: _book.thumbnail,
+                                    width: 110,
+                                    height: 160,
+                                    fit: BoxFit.cover,
+                                    placeholder: (context, url) => Container(
+                                      width: 110,
+                                      height: 160,
+                                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                                      child: const Center(child: LoadingIndicator()),
+                                    ),
+                                    errorWidget: (context, url, error) => Container(
+                                      width: 110,
+                                      height: 160,
+                                      color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                                      child: const Icon(Icons.book_rounded, color: Colors.grey, size: 40),
+                                    ),
+                                  )
+                                : Container(
+                                    width: 110,
+                                    height: 160,
+                                    color: isDark ? const Color(0xFF1E293B) : Colors.grey[200],
+                                    child: const Icon(Icons.book_rounded, color: Colors.grey, size: 40),
+                                  ),
                           ),
                         ),
                       ),
@@ -368,7 +416,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              'Tác giả: ${_book.authors.join(', ')}',
+                              'Tác giả: ${_book.authors.isNotEmpty ? _book.authors.join(', ') : 'Đang cập nhật'}',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
@@ -420,7 +468,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         context, 
                         Icons.language_rounded, 
                         'NGÔN NGỮ', 
-                        _book.language.toUpperCase()
+                        _book.language.trim().isNotEmpty ? _book.language.toUpperCase() : 'N/A'
                       ),
                       const SizedBox(width: 8),
                       _buildInfoBlock(
@@ -474,7 +522,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    _book.description,
+                    _book.description.trim().isNotEmpty
+                        ? _book.description
+                        : 'Chưa có mô tả cho cuốn sách này.',
                     style: TextStyle(
                       fontSize: 14,
                       color: isDark ? Colors.white70 : const Color(0xFF334155),

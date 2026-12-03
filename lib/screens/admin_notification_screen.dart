@@ -14,10 +14,11 @@ class AdminNotificationScreen extends StatefulWidget {
   _AdminNotificationScreenState createState() => _AdminNotificationScreenState();
 }
 
-class _AdminNotificationScreenState extends State<AdminNotificationScreen> with SingleTickerProviderStateMixin {
+class _AdminNotificationScreenState extends State<AdminNotificationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _bodyController = TextEditingController();
+  bool _isCheckingAdmin = true;
   bool _isLoading = false;
   bool _isAdmin = false;
 
@@ -33,11 +34,13 @@ class _AdminNotificationScreenState extends State<AdminNotificationScreen> with 
     if (mounted) {
       setState(() {
         _isAdmin = isAdmin;
+        _isCheckingAdmin = false;
       });
     }
   }
 
   Future<void> _sendNotification() async {
+    if (!_isAdmin || _isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -125,9 +128,11 @@ class _AdminNotificationScreenState extends State<AdminNotificationScreen> with 
               physics: const BouncingScrollPhysics(),
               child: Padding(
                 padding: const EdgeInsets.all(24.0),
-                child: !_isAdmin
-                    ? _buildAccessDeniedCard(theme, isDarkMode)
-                    : _buildFormCard(theme, isDarkMode),
+                child: _isCheckingAdmin
+                    ? const LoadingIndicator()
+                    : (!_isAdmin
+                        ? _buildAccessDeniedCard(theme, isDarkMode)
+                        : _buildFormCard(theme, isDarkMode)),
               ),
             ),
           ),
@@ -380,10 +385,15 @@ class _AdminNotificationScreenState extends State<AdminNotificationScreen> with 
                   maxLines: 5,
                   decoration: InputDecoration(
                     labelText: 'Nội dung thông báo',
+                    alignLabelWithHint: true,
                     labelStyle: TextStyle(color: isDark ? Colors.white60 : const Color(0xFF64748B)),
                     prefixIcon: Padding(
-                      padding: const EdgeInsets.only(bottom: 80.0),
-                      child: Icon(Icons.description_rounded, color: isDark ? Colors.white38 : const Color(0xFF94A3B8)),
+                      padding: const EdgeInsets.only(top: 12.0),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        widthFactor: 1.0,
+                        child: Icon(Icons.description_rounded, color: isDark ? Colors.white38 : const Color(0xFF94A3B8)),
+                      ),
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),

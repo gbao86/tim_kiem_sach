@@ -13,7 +13,7 @@ class TruyenFullScraper {
 
   /// Chuyển đổi tên tiếng Việt thành slug (không dấu, gạch ngang)
   String _toSlug(String input) {
-    var str = input.toLowerCase();
+    var str = input.trim().toLowerCase();
     str = str.replaceAll(RegExp(r'[àáạảãâầấậẩẫăằắặẳẵ]'), 'a');
     str = str.replaceAll(RegExp(r'[èéẹẻẽêềếệểễ]'), 'e');
     str = str.replaceAll(RegExp(r'[ìíịỉĩ]'), 'i');
@@ -22,8 +22,8 @@ class TruyenFullScraper {
     str = str.replaceAll(RegExp(r'[ỳýỵỷỹ]'), 'y');
     str = str.replaceAll(RegExp(r'[đ]'), 'd');
     str = str.replaceAll(RegExp(r'[^a-z0-9\s-]'), '');
-    str = str.replaceAll(RegExp(r'\s+'), '-');
-    return str;
+    str = str.replaceAll(RegExp(r'[\s-]+'), '-');
+    return str.replaceAll(RegExp(r'^-+|-+$'), '');
   }
 
   Future<List<Book>> searchBooks(
@@ -152,7 +152,7 @@ class TruyenFullScraper {
               path = 'the-loai/phuong-tay';
               break;
             case 'supporting lead':
-              path = 'the-loai/nu-phy';
+              path = 'the-loai/nu-phu';
               break;
             case 'vietnamese':
               path = 'the-loai/viet-nam';
@@ -195,21 +195,24 @@ class TruyenFullScraper {
         int limit = bookElements.length > 15 ? 15 : bookElements.length;
         List<Future<Book?>> detailFutures = [];
 
+        final baseUri = Uri.parse(baseUrl);
         for (int i = 0; i < limit; i++) {
           var element = bookElements[i];
           var titleElement = element.querySelector('h3[itemprop="name"] a') ?? 
               element.querySelector('h3 a') ?? 
               element.querySelector('.truyen-title a');
           String title = titleElement?.text.trim() ?? 'Không có tiêu đề';
-          String detailUrl = titleElement?.attributes['href'] ?? '';
+          String rawDetailUrl = titleElement?.attributes['href']?.trim() ?? '';
+          String detailUrl = rawDetailUrl.isNotEmpty ? baseUri.resolve(rawDetailUrl).toString() : '';
           
           var authorElement = element.querySelector('.author');
           String author = authorElement?.text.trim() ?? 'Đang cập nhật';
           
           var coverElement = element.querySelector('.lazyimg');
-          String coverUrl = coverElement?.attributes['data-image'] ??
+          String rawCoverUrl = coverElement?.attributes['data-image'] ??
               coverElement?.attributes['data-src'] ??
               coverElement?.attributes['src'] ?? '';
+          String coverUrl = rawCoverUrl.trim().isNotEmpty ? baseUri.resolve(rawCoverUrl.trim()).toString() : '';
 
           var genreElement = element.querySelector('.col-cat') ?? element.querySelector('.cate');
           List<String> currentCategories = [];
@@ -269,7 +272,8 @@ class TruyenFullScraper {
 
   Future<Book?> _fetchBookDetails(String url, String title, String author, String coverUrl) async {
     try {
-      final response = await http.get(Uri.parse(url), headers: headers).timeout(requestTimeout);
+      final resolvedUrl = Uri.parse(baseUrl).resolve(url.trim()).toString();
+      final response = await http.get(Uri.parse(resolvedUrl), headers: headers).timeout(requestTimeout);
       if (response.statusCode == 200) {
         var doc = parser.parse(response.body);
 
@@ -277,7 +281,10 @@ class TruyenFullScraper {
         String detailedAuthor = authorElement?.text.trim() ?? author;
 
         var coverElement = doc.querySelector('.books .book img') ?? doc.querySelector('.info-holder .book img');
-        String detailedCoverUrl = coverElement?.attributes['src'] ?? coverUrl;
+        String rawDetailedCover = coverElement?.attributes['src']?.trim() ?? coverUrl;
+        String detailedCoverUrl = rawDetailedCover.isNotEmpty
+            ? Uri.parse(baseUrl).resolve(rawDetailedCover).toString()
+            : '';
 
         var genreElements = doc.querySelectorAll('.info a[itemprop="genre"]');
         List<String> categories = genreElements.map((e) => e.text.trim()).toList();
@@ -303,12 +310,12 @@ class TruyenFullScraper {
         }
 
         return Book(
-          id: 'tf_${Uri.parse(url).pathSegments.join('_')}',
+          id: 'tf_${Uri.parse(resolvedUrl).pathSegments.join('_')}',
           title: title,
           authors: [detailedAuthor],
           description: description,
           thumbnail: detailedCoverUrl,
-          previewLink: url,
+          previewLink: resolvedUrl,
           rating: rating,
           pageCount: 0,
           publishedDate: status,
@@ -317,7 +324,9 @@ class TruyenFullScraper {
           language: 'vi',
         );
       }
-    } catch (e) {}
+    } catch (e) {
+      print('Lỗi _fetchBookDetails ($url): $e');
+    }
     return null;
   }
 }

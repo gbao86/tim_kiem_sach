@@ -1,53 +1,85 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
+const crypto = require("crypto");
 
 admin.initializeApp();
 
-exports.sendNotification = functions.https.onCall(async (data, context) => {
-  const title = data.title;
-  const body = data.body;
+exports.sendNotificationToAllUsers = functions.https.onCall(
+    async (data, context) => {
+      if (!context.auth) {
+        throw new functions.https.HttpsError(
+            "unauthenticated",
+            "Yêu cầu đăng nhập để thực hiện thao tác này.",
+        );
+      }
 
-  if (!title || !body) {
-    throw new functions.https.HttpsError(
-        "invalid-argument",
-        "Tiêu đề và nội dung thông báo không được để trống.",
-    );
-  }
+      const userDoc = await admin.firestore()
+          .collection("users")
+          .doc(context.auth.uid)
+          .get();
+      if (!userDoc.exists || userDoc.data().role !== "admin") {
+        throw new functions.https.HttpsError(
+            "permission-denied",
+            "Chỉ quản trị viên mới có quyền gửi thông báo.",
+        );
+      }
 
-  const message = {
-    notification: {
-      title: title,
-      body: body,
+      const title = data && typeof data.title === "string" ?
+          data.title.trim() : "";
+      const body = data && typeof data.body === "string" ?
+          data.body.trim() : "";
+
+      if (!title || !body) {
+        throw new functions.https.HttpsError(
+            "invalid-argument",
+            "Tiêu đề và nội dung thông báo không được để trống.",
+        );
+      }
+
+      const message = {
+        notification: {
+          title: title,
+          body: body,
+        },
+        topic: "all_users",
+      };
+
+      try {
+        const response = await admin.messaging().send(message);
+        console.log("Thông báo đã được gửi thành công:", response);
+        return {success: true, messageId: response};
+      } catch (error) {
+        console.error("Lỗi khi gửi thông báo:", error);
+        throw new functions.https.HttpsError(
+            "internal",
+            "Không thể gửi thông báo.",
+            error.message,
+        );
+      }
     },
-    topic: "all_users",
-  };
-
-  try {
-    const response = await admin.messaging().send(message);
-    console.log("Thông báo đã được gửi thành công:", response);
-    return {success: true, messageId: response};
-  } catch (error) {
-    console.error("Lỗi khi gửi thông báo:", error);
-    throw new functions.https.HttpsError(
-        "internal",
-        "Không thể gửi thông báo.",
-        error.message,
-    );
-  }
-});
+);
 
 exports.aggregateSearchQueries = functions.firestore
     .document("analytics/{docId}")
     .onCreate(async (snap, context) => {
       const data = snap.data();
-      if (data.event_type === "search" && data.query) {
-        const rawSearchQuery = data.query;
-        const standardizedQuery = rawSearchQuery.toLowerCase().trim();
+      if (!data || data.document_type === "aggregated_search" ||
+          data.document_type === "aggregated_traffic") {
+        return null;
+      }
+
+      if (data.event_type === "search" && typeof data.query === "string" &&
+          data.query.trim()) {
+        const rawSearchQuery = data.query.trim();
+        const standardizedQuery = rawSearchQuery.toLowerCase();
         const bookId = data.bookId || "unknown_book_id";
 
-        const aggregatedDocId = `AGG_SEARCH_${
-          standardizedQuery.replace(/[^a-z0-9]/g, "_")
-        }`;
+        const queryHash = crypto
+            .createHash("sha256")
+            .update(standardizedQuery)
+            .digest("hex")
+            .substring(0, 32);
+        const aggregatedDocId = `AGG_SEARCH_${queryHash}`;
         const aggregatedSearchRef = admin.firestore()
             .collection("analytics")
             .doc(aggregatedDocId);
@@ -85,10 +117,22 @@ exports.aggregateDailyTraffic = functions.firestore
     .document("analytics/{docId}")
     .onCreate(async (snap, context) => {
       const data = snap.data();
-      const timestamp = data.timestamp ? data.timestamp.toDate() : new Date();
-      const dateOnly = new Date(timestamp.getFullYear(),
-          timestamp.getMonth(), timestamp.getDate());
-      const dateId = dateOnly.toISOString().substring(0, 10);
+      if (!data || data.document_type === "aggregated_traffic" ||
+          data.document_type === "aggregated_search") {
+        return null;
+      }
+
+      let timestamp = new Date();
+      if (data.timestamp && typeof data.timestamp.toDate === "function") {
+        timestamp = data.timestamp.toDate();
+      } else if (typeof data.timestamp === "string" ||
+          typeof data.timestamp === "number") {
+        const parsed = new Date(data.timestamp);
+        if (!isNaN(parsed.getTime())) {
+          timestamp = parsed;
+        }
+      }
+      const dateId = timestamp.toISOString().substring(0, 10);
 
       const aggregatedDocId = `AGG_TRAFFIC_${dateId}`;
       const dailyTrafficRef = admin.firestore()

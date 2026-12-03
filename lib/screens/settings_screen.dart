@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../utils/theme_provider.dart';
-import '../widgets/loading_indicator.dart';
 import 'history_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -19,11 +18,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final authService = Provider.of<AuthService>(context);
     final isDarkMode = themeProvider.isDarkMode;
 
-    // Role lấy từ Firestore ngay sau khi đồng bộ user (AuthService); chờ đến khi có role thì mới vẽ.
-    if (authService.isLoading || !authService.isRoleReady) {
-      return const Scaffold(body: LoadingIndicator());
-    }
-
+    // Tránh khóa toàn bộ màn hình Cài đặt khi role đang tải hoặc offline; mặc định 'user' cho đến khi đồng bộ xong.
     final userRole = authService.firestoreRole ?? 'user';
 
     return Scaffold(
@@ -73,9 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     size: 22,
                   ),
                 ),
-                title: const TextStyleStyleWrapper(
-                  child: Text('Chế độ tối', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                ),
+                title: const Text('Chế độ tối', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 subtitle: Text(isDarkMode ? 'Đang bật' : 'Đang tắt', style: const TextStyle(fontSize: 12)),
                 value: isDarkMode,
                 onChanged: (val) => themeProvider.toggleTheme(),
@@ -109,12 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.logout_rounded,
                 color: Colors.blueGrey,
                 title: 'Đăng xuất',
-                onTap: () async {
-                  await authService.signOut();
-                  if (context.mounted) {
-                    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-                  }
-                },
+                onTap: () => _confirmSignOut(authService),
               ),
             ]),
 
@@ -160,7 +148,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // --- WIDGET HELPER ---
 
+  Future<void> _confirmSignOut(AuthService authService) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Đăng xuất'),
+        content: const Text('Bạn có chắc chắn muốn đăng xuất khỏi tài khoản này không?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await authService.signOut();
+      if (mounted) {
+        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Đăng xuất thất bại: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
   Widget _buildProfileHeader(AuthService auth, bool isDark, String userRole) {
+    final photoUrl = auth.user?.photoURL?.trim() ?? '';
+    final hasPhoto = photoUrl.isNotEmpty;
+    final rawName = auth.user?.displayName?.trim() ?? '';
+    final displayName = rawName.isNotEmpty ? rawName : 'Người dùng Jisy';
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -191,10 +218,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: CircleAvatar(
               radius: 35,
               backgroundColor: Colors.white24,
-              backgroundImage: auth.user?.photoURL != null
-                  ? NetworkImage(auth.user!.photoURL!)
-                  : null,
-              child: auth.user?.photoURL == null
+              backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
+              onBackgroundImageError: hasPhoto ? (_, __) {} : null,
+              child: !hasPhoto
                   ? const Icon(Icons.person_rounded, size: 40, color: Colors.white)
                   : null,
             ),
@@ -205,12 +231,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  auth.user?.displayName ?? 'Người dùng Jisy',
+                  displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 0.2),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   auth.user?.email ?? 'N/A',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 10),
@@ -293,15 +323,5 @@ class _SettingsScreenState extends State<SettingsScreen> {
       trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey),
       onTap: onTap,
     );
-  }
-}
-
-// A simple widget to bypass style conflicts in SwitchListTile text styles
-class TextStyleStyleWrapper extends StatelessWidget {
-  final Widget child;
-  const TextStyleStyleWrapper({super.key, required this.child});
-  @override
-  Widget build(BuildContext context) {
-    return child;
   }
 }

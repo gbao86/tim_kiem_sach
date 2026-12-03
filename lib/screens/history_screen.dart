@@ -21,6 +21,8 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
   final DatabaseService _databaseService = DatabaseService();
   late AnimationController _animationController;
   late Animation<double> _fadeInAnimation;
+  Stream<List<SearchHistory>>? _historyStream;
+  String? _streamUid;
 
   @override
   void initState() {
@@ -44,6 +46,14 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
   void dispose() {
     _animationController.dispose();
     super.dispose();
+  }
+
+  Stream<List<SearchHistory>> _getOrCreateHistoryStream(String? uid) {
+    if (_historyStream == null || _streamUid != uid) {
+      _streamUid = uid;
+      _historyStream = _databaseService.getSearchHistory();
+    }
+    return _historyStream!;
   }
 
   @override
@@ -90,16 +100,11 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
       body: Stack(
         children: [
           _buildAmbientBackground(context, isDarkMode),
-          AnimatedBuilder(
-            animation: _animationController,
-            builder: (context, child) {
-              return FadeTransition(
-                opacity: _fadeInAnimation,
-                child: !authService.isLoggedIn
-                    ? _buildNotLoggedInView(context, theme, isDarkMode)
-                    : _buildHistoryView(context, theme, isDarkMode),
-              );
-            },
+          FadeTransition(
+            opacity: _fadeInAnimation,
+            child: !authService.isLoggedIn
+                ? _buildNotLoggedInView(context, theme, isDarkMode)
+                : _buildHistoryView(context, theme, isDarkMode, authService.user?.uid),
           ),
         ],
       ),
@@ -278,9 +283,9 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     );
   }
 
-  Widget _buildHistoryView(BuildContext context, ThemeData theme, bool isDark) {
+  Widget _buildHistoryView(BuildContext context, ThemeData theme, bool isDark, String? uid) {
     return StreamBuilder<List<SearchHistory>>(
-      stream: _databaseService.getSearchHistory(),
+      stream: _getOrCreateHistoryStream(uid),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(
@@ -513,15 +518,31 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
               size: 28,
             ),
           ),
-          onDismissed: (direction) {
-            _databaseService.deleteSearchHistoryItem(history.id);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Đã xóa "${history.query}" khỏi lịch sử'),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            );
+          onDismissed: (direction) async {
+            final messenger = ScaffoldMessenger.of(context);
+            try {
+              await _databaseService.deleteSearchHistoryItem(history.id);
+              if (mounted) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Đã xóa "${history.query}" khỏi lịch sử'),
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                );
+              }
+            } catch (e) {
+              if (mounted) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Không thể xóa lịch sử: $e'),
+                    behavior: SnackBarBehavior.floating,
+                    backgroundColor: Colors.redAccent,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                );
+              }
+            }
           },
           child: Material(
             color: Colors.transparent,
@@ -695,11 +716,12 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Text(
+                  Text(
                     'Xóa tất cả lịch sử?',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 20,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -739,16 +761,32 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: () {
-                            _databaseService.clearSearchHistory();
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
                             Navigator.of(ctx).pop();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text('Đã xóa tất cả lịch sử tìm kiếm'),
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                            );
+                            try {
+                              await _databaseService.clearSearchHistory();
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: const Text('Đã xóa tất cả lịch sử tìm kiếm'),
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text('Lỗi khi xóa lịch sử: $e'),
+                                    behavior: SnackBarBehavior.floating,
+                                    backgroundColor: Colors.redAccent,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                );
+                              }
+                            }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.redAccent,

@@ -7,16 +7,26 @@ class LoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Lấy màu primary từ theme hiện tại của hệ thống
-    final primaryColor = Theme
-        .of(context)
-        .primaryColor;
+    final theme = Theme.of(context);
+    final primaryColor = theme.primaryColor;
 
     return Center(
-      child: CircularProgressIndicator(
-        // Tự động đổi màu theo Theme
-        valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
-        strokeWidth: 3,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
+            strokeWidth: 3,
+          ),
+          if (message != null && message!.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+        ],
       ),
     );
   }

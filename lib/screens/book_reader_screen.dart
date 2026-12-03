@@ -15,17 +15,27 @@ class BookReaderScreen extends StatefulWidget {
 class _BookReaderScreenState extends State<BookReaderScreen> {
   late final WebViewController _controller;
   bool _isLoading = true;
+  String? _loadError;
+  Uri? _initialUri;
 
   @override
   void initState() {
     super.initState();
 
-    String cleanUrl = widget.url;
+    String cleanUrl = widget.url.trim();
     if (cleanUrl.contains('books.google') && !cleanUrl.contains('output=embed')) {
       cleanUrl += (cleanUrl.contains('?') ? '&' : '?') + 'output=embed';
     }
     if (cleanUrl.startsWith('http://')) {
       cleanUrl = cleanUrl.replaceFirst('http://', 'https://');
+    }
+
+    final parsedUri = Uri.tryParse(cleanUrl);
+    if (parsedUri == null || !parsedUri.hasScheme || parsedUri.host.isEmpty) {
+      _isLoading = false;
+      _loadError = 'Đường dẫn đọc sách không hợp lệ.';
+    } else {
+      _initialUri = parsedUri;
     }
 
     _controller = WebViewController()
@@ -35,68 +45,88 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (String url) {
-            if (mounted) setState(() => _isLoading = true);
+            if (mounted) {
+              setState(() {
+                _isLoading = true;
+                _loadError = null;
+              });
+            }
           },
           onPageFinished: (String url) {
             if (!mounted) return;
 
             final isDark = Theme.of(context).brightness == Brightness.dark;
 
-            // 🚀 BỘ CHẶN QUẢNG CÁO PRO MAX V2 (CSS + MUTATION OBSERVER) 🚀
-            String jsInject = '''
-              // 1. Bức tường CSS tĩnh chặn các class phổ biến
-              var style = document.createElement('style');
-              style.innerHTML = 'iframe, ins, .ads, .adsbygoogle, .banner, .ad-container, [id^="div-gpt-ad"], [id^="ads"], [class*="quangcao"] { display: none !important; opacity: 0 !important; pointer-events: none !important; z-index: -9999 !important; }';
-              
-              var meta = document.createElement('meta');
-              meta.name = 'viewport';
-              meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes';
-              document.head.appendChild(meta);
+            // Bộ chặn quảng cáo an toàn (không ẩn iframe trình đọc nhúng, không tạo trùng observer)
+            final String darkCss = isDark
+                ? 'html { filter: invert(95%) hue-rotate(180deg) !important; background: #121212 !important; } '
+                    'img, video, picture, canvas { filter: invert(100%) hue-rotate(180deg) !important; }'
+                : '';
 
-              // 2. Kẻ phục kích thông minh: MutationObserver (Nhẹ GPU, hết lỗi updateAcquireFence)
-              var observer = new MutationObserver(function(mutations) {
-                var ads = document.querySelectorAll('iframe, ins, .adsbygoogle, [id^="div-gpt-ad"], [id*="google_ads"], [style*="z-index: 2147483647"], [style*="z-index: 999999"]');
-                for (var i = 0; i < ads.length; i++) {
-                  if (ads[i].style.display !== 'none') {
-                    ads[i].style.display = 'none';
-                    ads[i].style.width = '0px';
-                    ads[i].style.height = '0px';
-                  }
+            final String jsInject = '''
+              (function() {
+                if (window.__readerInjected) return;
+                window.__readerInjected = true;
+
+                var adSelectors = 'iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[id*="google_ads"], ins.adsbygoogle, .ads, .adsbygoogle, .banner, .ad-container, [id^="div-gpt-ad"], [class*="quangcao"]';
+
+                var style = document.createElement('style');
+                style.id = '__reader_style';
+                style.innerHTML = adSelectors + ' { display: none !important; opacity: 0 !important; pointer-events: none !important; z-index: -9999 !important; } $darkCss';
+                if (document.head) document.head.appendChild(style);
+
+                if (!document.querySelector('meta[name="viewport"]') && document.head) {
+                  var meta = document.createElement('meta');
+                  meta.name = 'viewport';
+                  meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes';
+                  document.head.appendChild(meta);
                 }
-              });
-              
-              // Bắt đầu theo dõi mọi sự thay đổi trên trang web
-              observer.observe(document.body, { childList: true, subtree: true });
+
+                if (document.body) {
+                  var observer = new MutationObserver(function() {
+                    var ads = document.querySelectorAll(adSelectors + ', [style*="z-index: 2147483647"], [style*="z-index: 999999"]');
+                    for (var i = 0; i < ads.length; i++) {
+                      if (ads[i].style.display !== 'none') {
+                        ads[i].style.display = 'none';
+                        ads[i].style.width = '0px';
+                        ads[i].style.height = '0px';
+                      }
+                    }
+                  });
+                  observer.observe(document.body, { childList: true, subtree: true });
+                }
+              })();
             ''';
 
-            if (isDark) {
-              jsInject += '''
-                style.innerHTML += 'html { filter: invert(95%) hue-rotate(180deg) !important; background: #121212 !important; }';
-              ''';
-            }
-
-            jsInject += 'document.head.appendChild(style);';
             _controller.runJavaScript(jsInject);
 
             if (mounted) setState(() => _isLoading = false);
           },
           onWebResourceError: (WebResourceError error) {
-            if (mounted) setState(() => _isLoading = false);
             debugPrint('Lỗi tải trang: ${error.description}');
+            if (error.isForMainFrame == true && mounted) {
+              setState(() {
+                _isLoading = false;
+                _loadError = 'Không thể tải trang đọc sách. Vui lòng kiểm tra kết nối mạng và thử lại.';
+              });
+            }
           },
         ),
-      )
-      ..loadRequest(Uri.parse(cleanUrl));
+      );
+
+    if (_initialUri != null) {
+      _controller.loadRequest(_initialUri!);
+    }
   }
 
   void _prevPage() {
     _controller.runJavaScript('''
-      window.scrollBy({ top: -window.innerHeight * 0.8, left: -window.innerWidth * 0.8, behavior: 'smooth' });
+      window.scrollBy({ top: -window.innerHeight * 0.8, left: 0, behavior: 'smooth' });
       var divs = document.querySelectorAll('div');
       for (var i = 0; i < divs.length; i++) {
         var style = window.getComputedStyle(divs[i]);
-        if (style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowX === 'auto') {
-          divs[i].scrollBy({ top: -divs[i].clientHeight * 0.8, left: -divs[i].clientWidth * 0.8, behavior: 'smooth' });
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+          divs[i].scrollBy({ top: -divs[i].clientHeight * 0.8, left: 0, behavior: 'smooth' });
         }
       }
     ''');
@@ -104,12 +134,12 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
 
   void _nextPage() {
     _controller.runJavaScript('''
-      window.scrollBy({ top: window.innerHeight * 0.8, left: window.innerWidth * 0.8, behavior: 'smooth' });
+      window.scrollBy({ top: window.innerHeight * 0.8, left: 0, behavior: 'smooth' });
       var divs = document.querySelectorAll('div');
       for (var i = 0; i < divs.length; i++) {
         var style = window.getComputedStyle(divs[i]);
-        if (style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowX === 'auto') {
-          divs[i].scrollBy({ top: divs[i].clientHeight * 0.8, left: divs[i].clientWidth * 0.8, behavior: 'smooth' });
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+          divs[i].scrollBy({ top: divs[i].clientHeight * 0.8, left: 0, behavior: 'smooth' });
         }
       }
     ''');
@@ -121,7 +151,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       var divs = document.querySelectorAll('div');
       for (var i = 0; i < divs.length; i++) {
         var style = window.getComputedStyle(divs[i]);
-        if (style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowX === 'auto') {
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
           divs[i].scrollTo({ top: 0, left: 0, behavior: 'smooth' });
         }
       }
@@ -131,99 +161,163 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      // ĐÃ SỬA: Ép body tràn lên trên, sau AppBar để xóa khoảng trắng thừa
-      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(
           widget.title,
-          // ĐÃ SỬA: Ép màu chữ trắng để luôn nổi bật trên nền truyện
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+            color: Colors.white,
+          ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         elevation: 0,
-        backgroundColor: Colors.transparent,
+        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFF2563EB),
         iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      // ĐÃ SỬA: Bỏ SafeArea để WebView chiếm toàn bộ màn hình
-      body: Stack(
-        children: [
-          Container(color: theme.scaffoldBackgroundColor),
-          WebViewWidget(controller: _controller),
-          if (_isLoading)
-            Container(
-              color: theme.scaffoldBackgroundColor,
-              child: const Center(
-                child: LoadingIndicator(),
-              ),
+        actions: [
+          if (_initialUri != null)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Tải lại',
+              onPressed: () {
+                setState(() {
+                  _isLoading = true;
+                  _loadError = null;
+                });
+                _controller.reload();
+              },
             ),
-
-          Positioned(
-            bottom: 100,
-            right: 16,
-            child: FloatingActionButton(
-              mini: true,
-              heroTag: 'btn_scroll_top',
-              backgroundColor: theme.colorScheme.primary.withOpacity(0.8),
-              foregroundColor: theme.colorScheme.onPrimary,
-              elevation: 4,
-              onPressed: _scrollToTop,
-              child: const Icon(Icons.arrow_upward_rounded),
-            ),
-          ),
-
-          Positioned(
-            bottom: 16,
-            left: 16,
-            right: 16,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _buildTransparentNavButton(
-                  context: context,
-                  icon: Icons.arrow_back_ios_new_rounded,
-                  label: 'Trang trước',
-                  onTap: _prevPage,
-                  alignment: Alignment.centerLeft,
-                ),
-                _buildTransparentNavButton(
-                  context: context,
-                  icon: Icons.arrow_forward_ios_rounded,
-                  label: 'Trang sau',
-                  onTap: _nextPage,
-                  alignment: Alignment.centerRight,
-                ),
-              ],
-            ),
-          ),
         ],
+      ),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Container(color: theme.scaffoldBackgroundColor),
+            if (_loadError == null) WebViewWidget(controller: _controller),
+            if (_loadError != null)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.wifi_off_rounded,
+                        size: 56,
+                        color: theme.colorScheme.error,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _loadError!,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      if (_initialUri != null) ...[
+                        const SizedBox(height: 20),
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _isLoading = true;
+                              _loadError = null;
+                            });
+                            _controller.loadRequest(_initialUri!);
+                          },
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Thử lại'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            if (_isLoading)
+              Container(
+                color: theme.scaffoldBackgroundColor,
+                child: const Center(
+                  child: LoadingIndicator(message: 'Đang tải nội dung...'),
+                ),
+              ),
+            if (_loadError == null) ...[
+              Positioned(
+                bottom: 88,
+                right: 16,
+                child: FloatingActionButton(
+                  mini: true,
+                  heroTag: 'btn_scroll_top',
+                  backgroundColor: theme.colorScheme.primary.withOpacity(0.9),
+                  foregroundColor: theme.colorScheme.onPrimary,
+                  elevation: 4,
+                  onPressed: _scrollToTop,
+                  child: const Icon(Icons.arrow_upward_rounded),
+                ),
+              ),
+              Positioned(
+                bottom: 16,
+                left: 16,
+                right: 16,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildNavButton(
+                        context: context,
+                        icon: Icons.arrow_back_ios_new_rounded,
+                        label: 'Trang trước',
+                        onTap: _prevPage,
+                        isLeadingIcon: true,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildNavButton(
+                        context: context,
+                        icon: Icons.arrow_forward_ios_rounded,
+                        label: 'Trang sau',
+                        onTap: _nextPage,
+                        isLeadingIcon: false,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildTransparentNavButton({
+  Widget _buildNavButton({
     required BuildContext context,
     required IconData icon,
     required String label,
     required VoidCallback onTap,
-    required Alignment alignment,
+    required bool isLeadingIcon,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark
+        ? const Color(0xFF1E293B).withOpacity(0.92)
+        : const Color(0xFF0F172A).withOpacity(0.82);
+
     return Container(
-      height: 70,
-      width: 150,
+      height: 52,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.12),
+        color: bgColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white24, width: 1),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.18),
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withOpacity(0.18),
             blurRadius: 10,
             offset: const Offset(0, 4),
-          )
+          ),
         ],
       ),
       child: Material(
@@ -231,25 +325,33 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            alignment: alignment,
-            children: [
-              Positioned(
-                left: alignment == Alignment.centerLeft ? 16 : null,
-                right: alignment == Alignment.centerRight ? 16 : null,
-                child: Icon(icon, color: Colors.white70, size: 28),
-              ),
-              Center(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                      color: Colors.white70,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (isLeadingIcon) ...[
+                  Icon(icon, color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
                       fontSize: 14,
-                      fontWeight: FontWeight.bold
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                if (!isLeadingIcon) ...[
+                  const SizedBox(width: 8),
+                  Icon(icon, color: Colors.white, size: 18),
+                ],
+              ],
+            ),
           ),
         ),
       ),

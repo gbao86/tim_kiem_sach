@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'constants.dart';
 
 class ThemeProvider with ChangeNotifier {
   bool _isDarkMode = false;
-  static const String _themeModeKey = 'theme_mode';
+  bool _hasUserToggled = false;
+  static const String _themeModeKey = Constants.keyDarkMode;
 
   ThemeProvider() {
     _loadThemeFromPrefs();
@@ -82,6 +84,12 @@ class ThemeProvider with ChangeNotifier {
       filled: true,
       fillColor: Colors.white,
     ),
+    bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      backgroundColor: Colors.white,
+      selectedItemColor: Color(0xFF2563EB),
+      unselectedItemColor: Color(0xFF94A3B8),
+      elevation: 8,
+    ),
   );
 
   final ThemeData _darkTheme = ThemeData(
@@ -151,9 +159,16 @@ class ThemeProvider with ChangeNotifier {
       filled: true,
       fillColor: const Color(0xFF1E293B),
     ),
+    bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      backgroundColor: Color(0xFF1E293B),
+      selectedItemColor: Color(0xFF60A5FA),
+      unselectedItemColor: Color(0xFF64748B),
+      elevation: 8,
+    ),
   );
 
   void toggleTheme() {
+    _hasUserToggled = true;
     _isDarkMode = !_isDarkMode;
     _saveThemeToPrefs();
     notifyListeners();
@@ -161,12 +176,13 @@ class ThemeProvider with ChangeNotifier {
 
   Future<void> _loadThemeFromPrefs() async {
     final prefs = await SharedPreferences.getInstance();
+    if (_hasUserToggled) return;
     _isDarkMode = prefs.getBool(_themeModeKey) ?? false;
     notifyListeners();
   }
 
   Future<void> _saveThemeToPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    prefs.setBool(_themeModeKey, _isDarkMode);
+    await prefs.setBool(_themeModeKey, _isDarkMode);
   }
 }

@@ -16,12 +16,24 @@ class AnalyticsData {
   });
 
   factory AnalyticsData.fromMap(Map<String, dynamic> data) {
+    final rawTs = data['timestamp'];
+    DateTime parsedTs;
+    if (rawTs is Timestamp) {
+      parsedTs = rawTs.toDate();
+    } else if (rawTs is DateTime) {
+      parsedTs = rawTs;
+    } else if (rawTs is String) {
+      parsedTs = DateTime.tryParse(rawTs) ?? DateTime.now();
+    } else {
+      parsedTs = DateTime.now();
+    }
+
     return AnalyticsData(
-      id: data['id'] ?? '',
-      searchCount: data['searchCount'] ?? 0,
-      bookId: data['bookId'] ?? '',
-      bookTitle: data['bookTitle'] ?? '',
-      timestamp: (data['timestamp'] as Timestamp).toDate(),
+      id: (data['id'] as String?) ?? '',
+      searchCount: (data['searchCount'] as num?)?.toInt() ?? 0,
+      bookId: (data['bookId'] as String?) ?? '',
+      bookTitle: (data['bookTitle'] as String?) ?? '',
+      timestamp: parsedTs,
     );
   }
 

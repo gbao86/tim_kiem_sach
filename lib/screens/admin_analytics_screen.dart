@@ -16,7 +16,7 @@ class AdminAnalyticsScreen extends StatefulWidget {
   _AdminAnalyticsScreenState createState() => _AdminAnalyticsScreenState();
 }
 
-class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with SingleTickerProviderStateMixin {
+class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
   final AdminService _adminService = AdminService();
   UserModel? _selectedUser;
   List<UserModel> _allUsers = [];
@@ -25,6 +25,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
   List<StatItem> _overallMostFrequentKeywords = [];
   List<StatItem> _overallMostFavoriteBooks = [];
 
+  bool _isCheckingAdmin = true;
   bool _isLoadingOverall = true;
   bool _isLoadingUserSpecific = false;
   bool _isAdmin = false;
@@ -45,26 +46,46 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
   @override
   void initState() {
     super.initState();
-    _checkAdminStatus();
-    _fetchAllUsersAndOverallAnalytics();
+    _initialize();
   }
 
-  Future<void> _checkAdminStatus() async {
+  Future<void> _initialize() async {
     final authService = Provider.of<AuthService>(context, listen: false);
     final isAdmin = await authService.isAdmin();
-    if (mounted) {
-      setState(() {
-        _isAdmin = isAdmin;
-      });
+    if (!mounted) return;
+    setState(() {
+      _isAdmin = isAdmin;
+      _isCheckingAdmin = false;
+    });
+    if (isAdmin) {
+      await _fetchAllUsersAndOverallAnalytics();
     }
   }
 
   Future<void> _fetchAllUsersAndOverallAnalytics() async {
+    if (!mounted) return;
     setState(() => _isLoadingOverall = true);
     try {
-      _allUsers = await _adminService.getAllUsers();
-      _overallMostFrequentKeywords = await _adminService.getOverallMostFrequentKeywords();
-      _overallMostFavoriteBooks = await _adminService.getOverallMostFavoriteBooks();
+      final results = await Future.wait([
+        _adminService.getAllUsers(),
+        _adminService.getOverallMostFrequentKeywords(),
+        _adminService.getOverallMostFavoriteBooks(),
+      ]);
+      if (!mounted) return;
+      final fetchedUsers = results[0] as List<UserModel>;
+      UserModel? refreshedSelected;
+      if (_selectedUser != null) {
+        final matchIndex = fetchedUsers.indexWhere((u) => u.uid == _selectedUser!.uid);
+        if (matchIndex != -1) {
+          refreshedSelected = fetchedUsers[matchIndex];
+        }
+      }
+      setState(() {
+        _allUsers = fetchedUsers;
+        _selectedUser = refreshedSelected;
+        _overallMostFrequentKeywords = results[1] as List<StatItem>;
+        _overallMostFavoriteBooks = results[2] as List<StatItem>;
+      });
     } catch (e) {
       debugPrint('Lỗi khi lấy dữ liệu thống kê: $e');
     } finally {
@@ -76,16 +97,25 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
     setState(() {
       _isLoadingUserSpecific = true;
       _selectedUser = user;
+      _touchedSearchIndex = -1;
+      _touchedBookIndex = -1;
       _userSearchHistory = [];
       _userFavoriteBooks = [];
     });
     try {
-      _userSearchHistory = await _adminService.getUserSearchHistory(user.uid);
-      _userFavoriteBooks = await _adminService.getUserFavoriteBooks(user.uid);
+      final searchHistory = await _adminService.getUserSearchHistory(user.uid);
+      final favoriteBooks = await _adminService.getUserFavoriteBooks(user.uid);
+      if (!mounted || _selectedUser?.uid != user.uid) return;
+      setState(() {
+        _userSearchHistory = searchHistory;
+        _userFavoriteBooks = favoriteBooks;
+      });
     } catch (e) {
       debugPrint('Lỗi khi lấy dữ liệu người dùng: $e');
     } finally {
-      if (mounted) setState(() => _isLoadingUserSpecific = false);
+      if (mounted && _selectedUser?.uid == user.uid) {
+        setState(() => _isLoadingUserSpecific = false);
+      }
     }
   }
 
@@ -121,9 +151,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
 
   List<PieChartSectionData> _buildPieSections(List<MapEntry<String, int>> sortedData, int touchedIndex) {
     if (sortedData.isEmpty) return [];
-    double total = sortedData.fold(0, (sum, e) => sum + e.value);
+    final topFive = sortedData.take(5).toList();
+    final double total = topFive.fold(0, (sum, e) => sum + e.value);
+    if (total <= 0) return [];
 
-    return sortedData.take(5).toList().asMap().entries.map((entry) {
+    return topFive.asMap().entries.map((entry) {
       final index = entry.key;
       final data = entry.value;
       final pct = (data.value / total) * 100;
@@ -223,6 +255,13 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
     final themeProvider = Provider.of<ThemeProvider>(context);
     final isDarkMode = themeProvider.isDarkMode;
     final theme = Theme.of(context);
+
+    if (_isCheckingAdmin) {
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: const Center(child: LoadingIndicator()),
+      );
+    }
 
     if (!_isAdmin) {
       return Scaffold(
@@ -377,7 +416,9 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
               : RefreshIndicator(
             onRefresh: _fetchAllUsersAndOverallAnalytics,
             child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 20.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -498,7 +539,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
                           return DropdownMenuItem<UserModel>(
                             value: user,
                             child: Text(
-                              user.displayName?.isNotEmpty == true ? user.displayName! : user.email,
+                              user.displayName?.trim().isNotEmpty == true
+                                  ? user.displayName!.trim()
+                                  : user.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w500),
                             ),
                           );
@@ -638,12 +683,16 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
                 ),
               ),
               const SizedBox(width: 14),
-              Text(
-                title, 
-                style: TextStyle(
-                  fontSize: 16, 
-                  fontWeight: FontWeight.bold,
-                  color: isDarkMode ? Colors.white : const Color(0xFF0F172A),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDarkMode ? Colors.white : const Color(0xFF0F172A),
+                  ),
                 ),
               ),
             ],
@@ -683,6 +732,10 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
   Widget _buildUserSpecificView(bool isDark, ThemeData theme) {
     final searchData = _getSortedSearchHistory();
     final bookData = _getSortedFavoriteBooks();
+    final rawName = _selectedUser!.displayName?.trim() ?? '';
+    final displayTitle = rawName.isNotEmpty ? rawName : 'Người dùng';
+    final avatarSource = rawName.isNotEmpty ? rawName : _selectedUser!.email.trim();
+    final avatarInitial = avatarSource.isNotEmpty ? avatarSource[0].toUpperCase() : '?';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -717,7 +770,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
                   radius: 30,
                   backgroundColor: Colors.white.withOpacity(0.2),
                   child: Text(
-                    (_selectedUser!.displayName ?? _selectedUser!.email)[0].toUpperCase(),
+                    avatarInitial,
                     style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
                 ),
@@ -728,19 +781,23 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _selectedUser!.displayName ?? 'Người dùng', 
+                      displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _selectedUser!.email, 
+                      _selectedUser!.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14),
                     ),
                     const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.15), 
+                        color: Colors.white.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: Colors.white.withOpacity(0.2), width: 0.5),
                       ),
@@ -749,9 +806,13 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
                         children: [
                           const Icon(Icons.access_time_rounded, size: 12, color: Colors.white70),
                           const SizedBox(width: 4),
-                          Text(
-                            'Online: ${_formatDateTime(_selectedUser!.lastSignInTime)}', 
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
+                          Flexible(
+                            child: Text(
+                              'Online: ${_formatDateTime(_selectedUser!.lastSignInTime)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
+                            ),
                           ),
                         ],
                       ),
@@ -794,7 +855,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> with Single
         const SizedBox(height: 24),
 
         _buildChartCard(
-          title: 'Thể loại Sách Yêu Thích',
+          title: 'Sách Yêu Thích Của Người Dùng',
           icon: Icons.bookmark_added_rounded,
           isEmpty: bookData.isEmpty,
           isDarkMode: isDark,
