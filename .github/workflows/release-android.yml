@@ -77,6 +77,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.41.7'
           channel: 'stable'
           cache: true
 
@@ -118,8 +119,8 @@ jobs:
           if [ -n "$GOOGLE_BOOKS_API_KEY" ]; then
             DART_DEFINE_ARGS="--dart-define=GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY}"
           fi
-          flutter build apk --release --split-per-abi --android-skip-build-dependency-validation $DART_DEFINE_ARGS
-          flutter build apk --release --android-skip-build-dependency-validation $DART_DEFINE_ARGS
+          flutter build apk --release --split-per-abi $DART_DEFINE_ARGS
+          flutter build apk --release $DART_DEFINE_ARGS
 
       - name: Rename release artifacts with version
         env:
